@@ -179,6 +179,7 @@ import shiboken6  # noqa: E402
 from _fail_closed_modals import (  # noqa: E402
     _MenuCloser,
     install_fail_closed_modals,
+    nothing_reached_on_close,
 )
 from _inline_background import run_background_inline  # noqa: E402
 
@@ -1039,10 +1040,13 @@ def test_merge_second_run_replaces_the_first_runs_pick_without_asking(
 
 
 @pytest.mark.parametrize("spec", _params(_PIPELINE))
-def test_pipeline_temp_output_is_replaced_without_asking(env, spec):
+def test_pipeline_temp_output_is_replaced_without_asking(env, spec, monkeypatch):
     """In compact mode a pipeline tool writes a temp file of its own,
     which it may replace without asking; the user's file next to the
-    input is not touched."""
+    input is not touched. Each run's temp path is new, in a folder of its
+    own (``_make_pipeline_temp``), so the file to replace is put there as
+    the run gets the path: with none there, a check that asked whenever
+    the file exists would go unseen."""
     page = env.make(spec)
     pipe = env.tmp / "pipeline"
     pipe.mkdir()
@@ -1051,15 +1055,23 @@ def test_pipeline_temp_output_is_replaced_without_asking(env, spec):
     page.pipeline_done.connect(done.append)
     page.set_compact_mode(True, env.a)
     assert page._pipeline_active
-    temp = page._make_pipeline_temp(env.a, page.drop_out)
-    # Named from the widget's default_name, not from _load_input's suffix.
-    assert Path(temp).name == Path(env.a).stem + spec.pipeline_suffix + ".pdf"
-    _write_original(temp)
+    made = []
+    make = page._make_pipeline_temp
+
+    def _make_over_a_file(*args, **kwargs):
+        made.append(make(*args, **kwargs))
+        _write_original(made[-1])
+        return made[-1]
+    monkeypatch.setattr(page, "_make_pipeline_temp", _make_over_a_file)
     users = spec.out(env.a)
     _write_original(users)
     _run(page, spec, env)
     assert env.modals == []
+    (temp,) = made
     assert done == [temp]
+    # Named from the widget's default_name, not from _load_input's suffix.
+    assert Path(temp).name == Path(env.a).stem + spec.pipeline_suffix + ".pdf"
+    assert _same(os.path.dirname(os.path.dirname(temp)), str(pipe))
     assert _label(temp) == "A"
     assert _label(users) == "ORIGINAL"
     assert env.infos == []
@@ -1158,12 +1170,30 @@ def _close_window(win, qtbot, tmp_path):
     # pipeline to ask about.
     for viewer in list(win._viewers):
         win._cleanup_pipeline(id(viewer))
-    win.close()
-    win.deleteLater()
-    qtbot.wait(50)
+    config = tmp_path / "config.json"
+    before = (json.loads(config.read_text(encoding="utf-8"))
+              if config.is_file() else {})
+    files = {p for p in tmp_path.rglob("*") if p.is_file()}
+    with nothing_reached_on_close():
+        win.close()
+        win.deleteLater()
+        qtbot.wait(50)
     # Recents, tool usage and the layout saved on close landed in the
     # throwaway config: proof the _CONFIG_PATH patch reached them.
-    assert (tmp_path / "config.json").is_file()
+    assert config.is_file()
+    # The comparison leaves out the two keys closeEvent saves the layout
+    # in, splitter_sizes and sidebar_mode, and does not check that it
+    # saved them. It checks that no other setting is added, changed or
+    # dropped, and that no file but the config is added under tmp_path.
+    layout = {"splitter_sizes", "sidebar_mode"}
+    after = json.loads(config.read_text(encoding="utf-8"))
+    changed = sorted(k for k, v in before.items()
+                     if k not in layout and (k not in after or after[k] != v))
+    assert changed == [], (changed, before, after)
+    added = sorted(set(after) - set(before) - layout)
+    assert added == [], (added, before, after)
+    left = {p for p in tmp_path.rglob("*") if p.is_file()} - files - {config}
+    assert not left, sorted(map(str, left))
 
 
 @pytest.mark.parametrize(
@@ -1371,8 +1401,9 @@ def test_window_closing_the_tab_leaves_the_tool_on_the_closed_pdf(
         rotate._pipeline_tmp_dir = str(pipe)
         _run(rotate, spec, env)
         qtbot.wait(50)
-        temp = str(pipe / (Path(env.a).stem + spec.pipeline_suffix + ".pdf"))
-        assert _same(win._viewer.current_path(), temp)
+        temp = win._viewer.current_path()
+        assert Path(temp).name == Path(env.a).stem + spec.pipeline_suffix + ".pdf"
+        assert _same(os.path.dirname(os.path.dirname(temp)), str(pipe))
         assert _label(temp) == "A"
         assert win._pipeline_state[id(win._viewer)]["original_path"] == ""
     finally:
@@ -1740,8 +1771,9 @@ def test_window_pipeline_result_keeps_the_unsaved_mark(
         rotate._pipeline_tmp_dir = str(pipe)
         _run(rotate, spec, env)
         qtbot.wait(50)
-        temp = str(pipe / (Path(env.a).stem + spec.pipeline_suffix + ".pdf"))
-        assert _same(win._viewer.current_path(), temp)
+        temp = win._viewer.current_path()
+        assert Path(temp).name == Path(env.a).stem + spec.pipeline_suffix + ".pdf"
+        assert _same(os.path.dirname(os.path.dirname(temp)), str(pipe))
         assert _label(temp) == "A"
         reloaded_out = spec.out(temp)
         assert _same(rotate.drop_in.path(), temp)
@@ -1983,7 +2015,8 @@ def test_tool_output_points_into_the_pipeline_temp_folder(
         _run(rotate, SPECS["rotate"], env)
         qtbot.wait(50)
         temp = win._viewer.current_path()
-        assert _same(os.path.dirname(temp), str(pipe))
+        # The result sits in a folder of its own inside the page's dir.
+        assert _same(os.path.dirname(os.path.dirname(temp)), str(pipe))
 
         page, item = _nav_item(win, spec.cls)
         env.prepare(page, spec)
@@ -1993,7 +2026,7 @@ def test_tool_output_points_into_the_pipeline_temp_folder(
         out = spec.out(temp)
         assert _same(_out(page, spec), out)
         target = spec.produced(out)
-        assert _same(os.path.dirname(target), str(pipe))
+        assert _same(os.path.dirname(target), os.path.dirname(temp))
 
         _run(page, spec, env)
         qtbot.wait(50)

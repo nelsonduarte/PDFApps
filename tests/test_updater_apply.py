@@ -1686,9 +1686,14 @@ def win(box, qapp, monkeypatch, tmp_path):
     yield w
     w._pipeline_state.clear()
     w.stack.widget(w._edit_tool_idx())._pending.clear()
-    w.close()
-    w.deleteLater()
-    qapp.processEvents()
+    from _fail_closed_modals import nothing_reached_on_close
+    # The tests' prompts and Save dialogs stand in until monkeypatch's
+    # teardown: here a modal fails closed instead of answering, or of
+    # waiting for a click that never comes.
+    with nothing_reached_on_close():
+        w.close()
+        w.deleteLater()
+        qapp.processEvents()
 
 
 def _first_page(w):
@@ -1963,10 +1968,10 @@ def test_update_with_a_result_in_another_tab_downloads_nothing(win, box, qapp, m
 
 
 def test_results_in_this_tab_and_another_are_refused_before_any_save(win, box, qapp, monkeypatch, tmp_path):
-    """A2: Save went through _save_pipeline, which saved this tab and then
-    deleted the temp dirs of every tool page, the other tab's result with
-    them. That tab was left on a deleted file, and saving it raised
-    FileNotFoundError (measured)."""
+    """A2: Save in the update's prompt saves this tab only, and the
+    restart would lose the other tab's result. So the update is refused
+    before asking, with both results still there for the user to save in
+    each tab."""
     from app import window
     first_out = _pipeline_result(win, "first tab")
     first = win._viewer
@@ -1992,13 +1997,15 @@ def test_results_in_this_tab_and_another_are_refused_before_any_save(win, box, q
 
 
 def _two_tabs_then_save_the_current(win, qapp, monkeypatch, tmp_path):
-    """Results in two tabs, then Save in the current one.
+    """Results in two tabs, Save in the current one, then the other tab's
+    file deleted from outside the app (a temp cleaner, the user).
 
-    ``_save_pipeline`` deletes the temp dirs of every tool page, so the
-    other tab is left on a result whose file is gone (an older defect,
-    not fixed here). Returns that tab and its deleted result. POSIX
-    only: on Windows that file survived the delete (measured), so the
-    other tab still has a result to lose and the refusal is right.
+    The save keeps the other tab's result; the delete leaves that tab
+    marked unsaved on a result whose file is gone. Returns that tab and
+    its deleted result. POSIX only: on Windows the viewer has that file
+    open, and ``os.remove`` raises PermissionError (WinError 32,
+    measured), so the other tab still has a result to lose and the
+    refusal is right.
     """
     first_out = _pipeline_result(win, "first tab")
     first = win._viewer
@@ -2010,7 +2017,8 @@ def _two_tabs_then_save_the_current(win, qapp, monkeypatch, tmp_path):
     _save_dialog_returns(monkeypatch, str(saved))
     win._save_pipeline()
     assert saved.is_file() and not win._viewer_has_unsaved()
-    assert win._viewer_has_unsaved(first) and not os.path.exists(first_out)
+    assert win._viewer_has_unsaved(first) and os.path.isfile(first_out)
+    os.remove(first_out)
     return first, first_out
 
 
@@ -2152,7 +2160,9 @@ def test_a_gone_result_and_a_new_one_in_another_tab_are_refused_before_asking(
 @posix_only
 def test_two_tabs_on_a_gone_result_are_asked_about_once(win, box, qapp, monkeypatch, tmp_path):
     """One prompt for every gone result, so its text must not say there is
-    just one (see the catalog test on that text)."""
+    just one (see the catalog test on that text). The save in the third
+    tab keeps the other two results; their files go from outside the
+    app."""
     from app import window
     first_out = _pipeline_result(win, "first tab")
     first = win._viewer
@@ -2168,7 +2178,8 @@ def test_two_tabs_on_a_gone_result_are_asked_about_once(win, box, qapp, monkeypa
     win._save_pipeline()
     assert not win._viewer_has_unsaved()
     for viewer, out in ((first, first_out), (second, second_out)):
-        assert win._viewer_has_unsaved(viewer) and not os.path.exists(out)
+        assert win._viewer_has_unsaved(viewer) and os.path.isfile(out)
+        os.remove(out)
     prompts = _Prompts("Discard")
     monkeypatch.setattr(window.QMessageBox, "question", prompts)
     _, urlopen = _update_from_window(win, qapp, monkeypatch)
@@ -2260,8 +2271,9 @@ def test_a_result_ready_during_the_download_stops_the_restart(win, box, qapp, mo
 
 
 def test_a_new_result_written_over_a_discarded_one_stops_the_restart(win, box, qapp, monkeypatch):
-    """Discard covered the result the user saw, not the next one, which
-    can land at the very same path."""
+    """Discard covered the result the user saw, not the next one, even one
+    written at the very same path. No tool run does that now (each gets a
+    folder of its own), but the stamp, not the path, tells them apart."""
     from app import window
     out = _pipeline_result(win, "seen and discarded")
     monkeypatch.setattr(window.QMessageBox, "question", _Prompts("Discard"))
@@ -2383,7 +2395,8 @@ def test_a_running_task_is_named_before_a_result_in_another_tab(win, box, qapp, 
 def test_discard_removes_the_pipeline_dirs_right_before_execve(win, box, qapp, monkeypatch):
     from app import window
     out = _pipeline_result(win)
-    pipe_dir = os.path.dirname(out)
+    # The page's dir: the result sits in a folder of its own inside it.
+    pipe_dir = os.path.dirname(os.path.dirname(out))
     assert os.path.basename(pipe_dir).startswith("pdfapps_")
     at_execve = []
     real_execve = os.execve

@@ -872,7 +872,12 @@ def test_pipeline_output_never_opens_the_dialog(env, portal, monkeypatch):
     guarded = page._resolve_output_file_guarded(page.drop_out, src)
 
     assert asked == []
-    assert temp == guarded
-    assert not temp.startswith(str(portal.root))
+    # One name, each in a folder of its own inside the page's temp dir.
+    assert temp != guarded
+    assert os.path.basename(temp) == os.path.basename(guarded)
+    for path in (temp, guarded):
+        assert _same(os.path.dirname(os.path.dirname(path)),
+                     page._pipeline_tmp_dir)
+        assert not path.startswith(str(portal.root))
     assert _same(_out(page, spec), derived)
     page.cleanup_pipeline()

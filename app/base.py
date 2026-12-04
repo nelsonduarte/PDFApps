@@ -175,10 +175,20 @@ class BasePage(QWidget):
         before replacing it. A field that names an input without that gets
         the Save dialog: the caller resets the field when its input changes,
         so that answer stays the one for the current input.
-        In pipeline mode, returns a temp file path instead of prompting."""
+        In pipeline mode, returns a temp file path instead of prompting, or
+        "" once ``show_error`` has said why its folder could not be made."""
         # Pipeline mode: save to temp file, skip dialog
         if self._pipeline_active:
-            return self._make_pipeline_temp(input_path, drop_widget)
+            try:
+                return self._make_pipeline_temp(input_path, drop_widget)
+            except OSError as exc:
+                # The tools call this before their own try, so the error
+                # (no space left, a temp dir with no write permission) left
+                # _run for sys.excepthook's untranslated crash box. Resolved
+                # at call time like _run_background's: one patch target.
+                from app.utils import show_error
+                show_error(self, exc)
+                return ""
         inputs = (input_path,) if inputs is None else tuple(inputs)
         out = drop_widget.path()
         # A phantom stays in the field until the dialog answers: its name is
@@ -224,8 +234,27 @@ class BasePage(QWidget):
         return out
 
     def _make_pipeline_temp(self, input_path: str, drop_widget=None) -> str:
-        """Create a temp file path for pipeline output."""
-        if self._pipeline_tmp_dir is None:
+        """A new temp file path for a pipeline result, in a folder of its
+        own inside this page's temp dir.
+
+        The page's one dir holds the results it makes in every tab, and the
+        name comes from the input's: with the file straight in that dir, two
+        tabs whose inputs share a name got the same path, and the second run
+        wrote over the first tab's unsaved result (on Windows it failed
+        instead, the first tab's viewer holding the file open). The folder
+        keeps every result's path apart and its name as before: the
+        viewer's header, the status bar and the next run's name show it.
+
+        The page's dir is made again when it is gone: it lives until the
+        last tab's result is saved or discarded, long enough for something
+        outside the app (a temp cleaner) to delete it. It is made anew by
+        ``mkdtemp``, as the first time, so owner-only (0o700): ``makedirs``
+        at the old path would give it the umask's mode.
+
+        A folder that cannot be made raises OSError, which
+        ``_resolve_output_file`` shows.
+        """
+        if self._pipeline_tmp_dir is None or not os.path.isdir(self._pipeline_tmp_dir):
             self._pipeline_tmp_dir = tempfile.mkdtemp(prefix="pdfapps_")
         default_name = (getattr(drop_widget, "_default", "") or "result.pdf") if drop_widget else "result.pdf"
         if input_path:
@@ -233,7 +262,8 @@ class BasePage(QWidget):
             stem, sfx = os.path.splitext(default_name)
             if sfx:
                 default_name = base + "_" + stem + sfx
-        return os.path.join(self._pipeline_tmp_dir, default_name)
+        folder = tempfile.mkdtemp(prefix="", dir=self._pipeline_tmp_dir)
+        return os.path.join(folder, default_name)
 
     def _pipeline_success(self, message: str, out_path: str) -> None:
         """Call after a successful tool run in pipeline mode:
