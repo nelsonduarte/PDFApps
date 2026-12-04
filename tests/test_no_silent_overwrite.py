@@ -654,7 +654,23 @@ def test_widget_clear_resets_mark():
         w.deleteLater()
 
 
-def test_converter_pipeline_never_asks(ui, conv_src, tmp_path):
+def _temps_over_a_file(monkeypatch, page, fill) -> list:
+    """Each run's pipeline temp path is new, in a folder of its own
+    (``_make_pipeline_temp``): ``fill`` puts a file there as the run gets
+    the path, as an earlier step would have left it, so that the bypass
+    has something to replace. Returns the paths handed out."""
+    made = []
+    make = page._make_pipeline_temp
+
+    def _make_over_a_file(*args, **kwargs):
+        made.append(make(*args, **kwargs))
+        fill(Path(made[-1]))
+        return made[-1]
+    monkeypatch.setattr(page, "_make_pipeline_temp", _make_over_a_file)
+    return made
+
+
+def test_converter_pipeline_never_asks(ui, conv_src, tmp_path, monkeypatch):
     """Guards the pipeline bypass in ``_resolve_output_file_guarded``.
 
     Production never reaches this state today: TabConverter leaves
@@ -669,12 +685,14 @@ def test_converter_pipeline_never_asks(ui, conv_src, tmp_path):
     tmp_dir = tmp_path / "pipeline"
     tmp_dir.mkdir()
     page._pipeline_tmp_dir = str(tmp_dir)
-    temp_out = Path(page._make_pipeline_temp(conv_src, page._drop_file))
-    temp_out.write_bytes(b"previous pipeline step")
+    made = _temps_over_a_file(
+        monkeypatch, page, lambda p: p.write_bytes(b"previous pipeline step"))
     page._run()
     assert ui.asked == []
     assert ui.save_calls == []
     assert _digest(target) == before
+    (temp_out,) = map(Path, made)
+    assert temp_out.parent.parent == tmp_dir
     assert "Hello page 1" in temp_out.read_text(encoding="utf-8")
 
 
@@ -914,12 +932,13 @@ def test_import_pipeline_never_asks(ui, monkeypatch, imp_src, tmp_path):
     tmp_dir = tmp_path / "pipeline"
     tmp_dir.mkdir()
     page._pipeline_tmp_dir = str(tmp_dir)
-    temp_out = Path(page._make_pipeline_temp(imp_src, page.drop_out))
-    _make_pdf(temp_out)
+    made = _temps_over_a_file(monkeypatch, page, _make_pdf)
     page._run()
     assert ui.asked == []
     assert ui.save_calls == []
     assert _digest(target) == before
+    (temp_out,) = map(Path, made)
+    assert temp_out.parent.parent == tmp_dir
     assert "line one" in _pdf_text(temp_out)
 
 

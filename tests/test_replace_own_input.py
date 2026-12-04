@@ -356,11 +356,13 @@ def test_compress_twice_on_one_input_leaves_the_viewer_alone(env, monkeypatch, q
 # -- A-1: the pipeline's Save as over the original ---------------------------
 
 
-def _pending(win, viewer, original: str, content: bytes) -> str:
-    """A pipeline result for ``viewer``, where a tool writes one: in a tool
-    page's own temp dir, which ``_cleanup_pipeline`` deletes."""
+def _pending(win, viewer, original: str, content: bytes, *, tool=TabRotar) -> str:
+    """A pipeline result for ``viewer``, where a run of ``tool`` writes
+    one: at the path its page's ``_make_pipeline_temp`` gives, inside the
+    page's own temp dir, which ``_cleanup_pipeline`` deletes once no tab
+    is left with a result."""
     page = next(w for w in (win.stack.widget(i) for i in range(win.stack.count()))
-                if isinstance(w, TabRotar))
+                if isinstance(w, tool))
     temp = page._make_pipeline_temp(original)
     Path(temp).write_bytes(content)
     win._pipeline_state[id(viewer)] = {"original_path": original, "temp_path": temp}
@@ -1089,16 +1091,23 @@ def test_a_save_the_original_refuses_is_shown_and_keeps_all(
     ``sys.excepthook`` as an unexpected one from these three. It is shown
     as the close prompt's was, and nothing is lost."""
     win, viewer, temp = request.getfixturevalue(tabs)
-    _answer_close_prompt(monkeypatch, "Save")
-    shown = _errors_shown(monkeypatch)
-    hooked = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc_info: hooked.append(exc_info[0]))
     before = Path(env.a).read_bytes()
     tabs_before = win._tab_bar.count()
-    _failing_replace_onto(monkeypatch, env.a)
-    saves = _dialogs(monkeypatch, env.a)
+    # Within the gesture only: a raise the gesture leaves for the event
+    # loop runs once the test's body is over, when pytest-qt processes
+    # pending events (its pytest_runtest_call hook), and a stand-in for
+    # sys.excepthook still in place then would take it into a list
+    # nobody checks any more. What the fixture's close raises goes to
+    # nothing_reached_on_close either way.
+    with monkeypatch.context() as m:
+        _answer_close_prompt(m, "Save")
+        shown = _errors_shown(m)
+        hooked = []
+        m.setattr(sys, "excepthook", lambda *exc_info: hooked.append(exc_info[0]))
+        _failing_replace_onto(m, env.a)
+        saves = _dialogs(m, env.a)
 
-    _GESTURES[gesture](win, viewer, temp)
+        _GESTURES[gesture](win, viewer, temp)
 
     assert hooked == []
     assert [type(e) for e in shown] == [PermissionError]
@@ -1135,21 +1144,23 @@ def test_a_destination_held_with_no_delete_sharing_is_left_alone(
     error is shown, the file is as it was and the tab keeps the result."""
     win, viewer, temp = one_tab
     other = _destination(env)
-    _dialogs(monkeypatch, other)
-    copies = _copy2_spy(monkeypatch)
-    boxes = _boxes_shown(monkeypatch)
     refused = []
 
     def _show_error(parent, exc):
         refused.append(exc)
         utils.show_error(parent, exc)
-    monkeypatch.setattr("app.window.show_error", _show_error)
-    hooked = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc_info: hooked.append(exc_info[0]))
+    # Within the gesture only, as in the test above.
+    with monkeypatch.context() as m:
+        _dialogs(m, other)
+        copies = _copy2_spy(m)
+        boxes = _boxes_shown(m)
+        m.setattr("app.window.show_error", _show_error)
+        hooked = []
+        m.setattr(sys, "excepthook", lambda *exc_info: hooked.append(exc_info[0]))
 
-    with _held_by_another_program(other, access=_GENERIC_READ | _GENERIC_WRITE,
-                                  share=_FILE_SHARE_READ | _FILE_SHARE_WRITE):
-        _ctrl_s(win, viewer, temp)
+        with _held_by_another_program(other, access=_GENERIC_READ | _GENERIC_WRITE,
+                                      share=_FILE_SHARE_READ | _FILE_SHARE_WRITE):
+            _ctrl_s(win, viewer, temp)
 
     assert hooked == []
     assert [type(e) for e in refused] == [PermissionError]

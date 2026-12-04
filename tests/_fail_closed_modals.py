@@ -30,10 +30,17 @@ Menus are caught when they are shown instead, by an application event
 filter (``_MenuCloser``): it records the menu and closes it from its own
 event loop, so ``exec`` returns no action, whatever the spelling, and a
 ``popup`` closes on the next event-loop pass.
+
+``nothing_reached_on_close`` is for the window's close in a test's
+teardown, warnings and information boxes included.
 """
 
 from __future__ import annotations
 
+import contextlib
+import sys
+
+import pytest
 from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
@@ -150,5 +157,39 @@ def install_fail_closed_modals(monkeypatch, record: list) -> None:
                 return _answer
             monkeypatch.setattr(cls, name, staticmethod(_static))
     monkeypatch.setattr(_MENU_CLOSER, "record", record)
+
+
+@contextlib.contextmanager
+def nothing_reached_on_close():
+    """Close a window within this block: it fails if the close reached a
+    modal, a warning or information box, ``app.window``'s ``show_error``
+    or ``sys.excepthook``.
+
+    A test's own stand-ins (a scripted answer to the close prompt, a Save
+    dialog that returns a path, a ``show_error`` or an ``excepthook``
+    recorded in a list) stay in place until monkeypatch's teardown, after
+    the window's close in a fixture's teardown, and would answer in
+    silence whatever that close shows. Here every modal of the table
+    fails closed again, and the warning and information boxes,
+    ``app.window``'s ``show_error`` and ``sys.excepthook`` are recorded,
+    over any stand-in the test put on those same attributes.
+    ``app.utils``' ``show_error`` and ``_warn_with_details`` are not
+    replaced: the real ones open a box this records, but a test's
+    stand-in for either, still in place, takes in silence what the close
+    shows through it.
+    """
+    reached: list = []
+    with pytest.MonkeyPatch.context() as m:
+        install_fail_closed_modals(m, reached)
+        for name in ("warning", "information"):
+            m.setattr(QMessageBox, name, staticmethod(
+                lambda *a, _n=name, **_k: reached.append(
+                    (f"QMessageBox.{_n}", tuple(str(x) for x in a[1:3])))))
+        m.setattr("app.window.show_error",
+                  lambda _parent, exc: reached.append(("show_error", repr(exc))))
+        m.setattr(sys, "excepthook",
+                  lambda _tp, exc, _tb: reached.append(("excepthook", repr(exc))))
+        yield reached
+    assert reached == [], f"the close reached: {reached!r}"
 
 

@@ -1275,9 +1275,22 @@ class MainWindow(QMainWindow):
             return False
 
     def _cleanup_pipeline(self, viewer_id: int):
-        """Remove pipeline temp files and state for a viewer."""
+        """Drop a viewer's pipeline state. When it had some, and no tab in
+        ``self._viewers`` is still marked unsaved, the tool pages' temp
+        dirs go too. A tab marked unsaved on a file that is gone
+        (``_RESULT_GONE``) keeps them as well.
+
+        A tool page keeps one temp dir for the results it makes in every
+        tab, so deleting the dirs when one tab's result was saved or
+        discarded deleted the results the other tabs had not saved yet.
+        The tabs are read from ``self._viewers``, not from the keys of
+        ``self._pipeline_state``: an entry left behind by a tab that is
+        gone must not keep the dirs forever.
+        """
         ps = self._pipeline_state.pop(viewer_id, None)
         if not ps:
+            return
+        if any(self._viewer_has_unsaved(v) for v in self._viewers):
             return
         # Cleanup temp dirs from all tools
         from app.base import BasePage
@@ -1473,14 +1486,17 @@ class MainWindow(QMainWindow):
 
         Results in every tab, not only the current one, as
         ``(viewer id, path, stamp)``. A result is told apart by its file's
-        mtime and size as well as its path, because a new run can write to
-        the path of the result it replaces. A result whose file is gone
-        gets the stamp ``_RESULT_GONE``: ``_save_pipeline`` deletes the
-        temp dirs of every tool page, so after Save in one tab another tab
-        can still be marked unsaved on a deleted file. Saving that one
-        fails, but on Linux its viewer still has the document open
-        (measured: pages on screen, text extractable, print to PDF works),
-        so the restart would still lose it.
+        mtime and size as well as its path: a file written again at a
+        result's path must not pass for the one the user agreed to lose.
+        No tool run does that now, each one getting a folder of its own from
+        ``_make_pipeline_temp``, but this does not rely on it. A result
+        whose file is gone gets the stamp ``_RESULT_GONE``: the file sits
+        in the system's temp folder, where something outside the app (a
+        temp cleaner, the user) can delete it while its tab is still
+        marked unsaved. Saving that one fails, but on Linux its viewer
+        still has the document open (measured: pages on screen, text
+        extractable, print to PDF works), so the restart would still
+        lose it.
         """
         found: set[tuple[int, str, object]] = set()
         for v in self._viewers:
@@ -1510,13 +1526,13 @@ class MainWindow(QMainWindow):
         not saved after Save (the save dialog was cancelled, or the save
         failed), or a tab other than the current one has a result whose
         file is still there (see :meth:`_work_at_risk`). That last one is
-        refused before asking: ``_save_pipeline`` saves the current tab
-        only and then deletes the temp dirs of every tool page, so the
-        other tab would be left on a deleted file. A result whose file is
-        already gone cannot be saved any more, so it is asked about with
-        Discard and Cancel only. What the user agreed to lose is
-        remembered, so that :meth:`_prepare_update_restart` can tell it
-        from work that appears during the download.
+        refused before asking: Save here saves the current tab only, and
+        the restart would lose the other tab's result, so the user saves
+        each tab first. A result whose file is already gone cannot be
+        saved any more, so it is asked about with Discard and Cancel only.
+        What the user agreed to lose is remembered, so that
+        :meth:`_prepare_update_restart` can tell it from work that appears
+        during the download.
         """
         from app.update_apply import UpdateBlocked
         self._update_agreed_loss = None
@@ -1577,10 +1593,10 @@ class MainWindow(QMainWindow):
         put back, instead of losing the work in silence.
 
         Then the pipeline temp dirs go, as in closeEvent: they hold only
-        results the user chose to discard, and nothing else would ever
-        remove them. If ``execve`` fails after this, the app goes on with
-        the tabs still showing those results, from files now deleted, and
-        no longer marked unsaved.
+        results already saved or that the user chose to discard, and
+        nothing else would ever remove them. If ``execve`` fails after
+        this, the app goes on with the tabs still showing those results,
+        from files now deleted, and no longer marked unsaved.
         """
         from app.update_apply import UpdateBlocked
         if self._has_running_task():
