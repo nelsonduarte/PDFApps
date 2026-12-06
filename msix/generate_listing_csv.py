@@ -254,77 +254,93 @@ Engels, Portugees, Spaans, Frans, Duits, Chinees, Italiaans, Nederlands.
 # RELEASE NOTES
 # ============================================================
 RELEASE_NOTES = {}
-RELEASE_NOTES['en-us'] = '''Version 1.15.2: Compression fixes and security updates
+RELEASE_NOTES['en-us'] = '''Version 1.15.3: Redaction fix and security updates
 
-• Compression no longer removes colour gradients. On some PDFs, pages lost their gradients or came out blank. PDFs with gradients now skip the step that caused it, so they may compress less than before.
-• Compression no longer turns pages to follow the direction of their text.
-• Compression keeps the invisible text layer added by OCR, so compressed scans stay searchable, and in most cases also keeps links, form values, attachments and metadata.
-• Converter and Import now ask before replacing an existing file with the same name.
-• Security: pypdf 6.21.2, closing three high-severity issues that a crafted PDF could reach, and Pillow 13.0.0.
-• Known issue: on rare PDFs, compression can close the app. The cause is in a third-party library and a fix is planned for the next update.
+• Important: if you used Redact / Censor or Edit existing text, or replaced existing numbers in Page numbers, in version 1.15.2 or earlier, the text you removed may still be in those files. Redo the redaction from the original document with this version before sharing it again. After the update, PDFApps shows this warning when it starts, until you close it.
+• Redaction now removes the text on pages turned by 90, 180 or 270 degrees. Before, the words under the black box could stay in the file.
+• Every redaction is checked before saving. If PDFApps cannot confirm it, nothing is saved and a message tells you which page.
+• Redaction works around a defect in the PDF library that could move the redacted text instead of removing it.
+• Redaction does not remove text from bookmarks, attachments, document properties, the accessibility structure, JavaScript or page labels.
+• Compression no longer closes the app on rare PDFs.
+• Helper programs are never started from the current folder.
+• Saving a result no longer damages the chosen file when the save fails, and saving or discarding one tab no longer deletes the unsaved results of other tabs.
 '''
-RELEASE_NOTES['pt-pt'] = '''Versão 1.15.2: Correções na compressão e atualizações de segurança
+RELEASE_NOTES['pt-pt'] = '''Versão 1.15.3: Correção da redação e atualizações de segurança
 
-• A compressão deixa de remover gradientes de cor. Em alguns PDFs, as páginas perdiam os gradientes ou ficavam em branco. Os PDFs com gradientes passam a saltar o passo que causava o problema, pelo que podem comprimir menos do que antes.
-• A compressão deixa de rodar as páginas para seguir a direção do texto.
-• A compressão mantém a camada de texto invisível criada pelo OCR, para que os documentos digitalizados continuem pesquisáveis, e na maioria dos casos mantém também ligações, valores de formulários, anexos e metadados.
-• O Converter e o Importar passam a perguntar antes de substituir um ficheiro existente com o mesmo nome.
-• Segurança: pypdf 6.21.2, que fecha três falhas graves que um PDF manipulado podia explorar, e Pillow 13.0.0.
-• Problema conhecido: em PDFs raros, a compressão pode fechar a aplicação. A causa está numa biblioteca de terceiros e a correção está prevista para a próxima atualização.
+• Importante: se usou Redigir / Censurar ou Editar texto existente, ou substituiu números existentes em Numeração de páginas, na versão 1.15.2 ou anterior, o texto que removeu pode continuar nesses ficheiros. Refaça a redação a partir do documento original com esta versão antes de o voltar a partilhar. Depois da atualização, o PDFApps mostra este aviso ao arrancar, até o fechar.
+• A redação passa a remover o texto em páginas rodadas a 90, 180 ou 270 graus. Antes, as palavras sob a caixa preta podiam continuar no ficheiro.
+• Cada redação é verificada antes de gravar. Se o PDFApps não a conseguir confirmar, não grava nada e uma mensagem indica a página.
+• A redação contorna um defeito da biblioteca de PDF que podia mover o texto redigido em vez de o remover.
+• A redação não remove texto dos marcadores, anexos, propriedades do documento, estrutura de acessibilidade, JavaScript nem etiquetas de página.
+• A compressão deixa de fechar a aplicação em PDFs raros.
+• Os programas auxiliares nunca são iniciados a partir da pasta atual.
+• Gravar um resultado deixa de danificar o ficheiro escolhido quando a gravação falha, e gravar ou descartar um separador deixa de apagar os resultados por gravar dos outros separadores.
 '''
-RELEASE_NOTES['es-es'] = '''Versión 1.15.2: Correcciones de compresión y actualizaciones de seguridad
+RELEASE_NOTES['es-es'] = '''Versión 1.15.3: Corrección de la censura y actualizaciones de seguridad
 
-• La compresión ya no elimina los degradados de color. En algunos PDF, las páginas perdían sus degradados o quedaban en blanco. Los PDF con degradados omiten ahora el paso que lo causaba, por lo que pueden comprimirse menos que antes.
-• La compresión ya no gira las páginas para seguir la dirección de su texto.
-• La compresión conserva la capa de texto invisible que añade el OCR, para que los documentos escaneados comprimidos sigan admitiendo búsquedas, y en la mayoría de los casos conserva también los enlaces, los valores de los formularios, los adjuntos y los metadatos.
-• Convertir e Importar preguntan ahora antes de reemplazar un archivo existente con el mismo nombre.
-• Seguridad: pypdf 6.21.2, que cierra tres fallos de gravedad alta a los que podía llegar un PDF manipulado, y Pillow 13.0.0.
-• Problema conocido: en algunos PDF poco habituales, la compresión puede cerrar la aplicación. La causa está en una biblioteca de terceros y hay una corrección prevista para la próxima actualización.
+• Importante: si usó Redactar / Censurar o Editar texto existente, o sustituyó números existentes en Numeración de páginas, en la versión 1.15.2 o anterior, el texto que eliminó puede seguir en esos archivos. Vuelva a censurar el documento original con esta versión antes de compartirlo de nuevo. Tras la actualización, PDFApps muestra este aviso al iniciarse, hasta que lo cierre.
+• La censura ahora elimina el texto en páginas giradas 90, 180 o 270 grados. Antes, las palabras bajo el recuadro negro podían seguir en el archivo.
+• Cada censura se comprueba antes de guardar. Si PDFApps no puede confirmarla, no guarda nada y un mensaje indica la página.
+• La censura sortea un defecto de la biblioteca PDF que podía mover el texto censurado en lugar de eliminarlo.
+• La censura no elimina texto de los marcadores, los adjuntos, las propiedades del documento, la estructura de accesibilidad, el JavaScript ni las etiquetas de página.
+• La compresión ya no cierra la aplicación en algunos PDF poco habituales.
+• Los programas auxiliares nunca se inician desde la carpeta actual.
+• Guardar un resultado ya no daña el archivo elegido cuando falla el guardado, y guardar o descartar una pestaña ya no borra los resultados sin guardar de las demás.
 '''
-RELEASE_NOTES['fr-fr'] = '''Version 1.15.2 : Corrections de la compression et mises à jour de sécurité
+RELEASE_NOTES['fr-fr'] = '''Version 1.15.3 : Correction du caviardage et mises à jour de sécurité
 
-• La compression ne supprime plus les dégradés de couleur. Sur certains PDF, les pages perdaient leurs dégradés ou devenaient blanches. Les PDF contenant des dégradés ignorent désormais l\'étape qui en était la cause, ils peuvent donc être moins compressés qu\'avant.
-• La compression ne fait plus pivoter les pages pour suivre le sens de leur texte.
-• La compression conserve la couche de texte invisible ajoutée par l\'OCR, afin que les documents numérisés compressés restent consultables par recherche, et conserve aussi, dans la plupart des cas, les liens, les valeurs des formulaires, les pièces jointes et les métadonnées.
-• Convertir et Importer demandent désormais confirmation avant de remplacer un fichier existant portant le même nom.
-• Sécurité : pypdf 6.21.2, qui corrige trois failles de gravité élevée qu\'un PDF malveillant pouvait atteindre, et Pillow 13.0.0.
-• Problème connu : sur de rares PDF, la compression peut fermer l\'application. La cause se trouve dans une bibliothèque tierce et un correctif est prévu pour la prochaine mise à jour.
+• Important : si, dans la version 1.15.2 ou antérieure, vous avez utilisé Caviarder / Censurer ou Modifier le texte existant, ou remplacé des numéros existants avec Numérotation des pages, le texte supprimé peut encore se trouver dans ces fichiers. Caviardez de nouveau le document d\'origine avec cette version avant de le partager. Après la mise à jour, PDFApps affiche cet avertissement au démarrage, jusqu\'à ce que vous le fermiez.
+• Le caviardage supprime désormais le texte sur les pages tournées de 90, 180 ou 270 degrés. Auparavant, les mots sous le rectangle noir pouvaient rester dans le fichier.
+• Chaque caviardage est vérifié avant l\'enregistrement. Si PDFApps ne peut pas le confirmer, rien n\'est enregistré et un message indique la page.
+• Le caviardage contourne un défaut de la bibliothèque PDF qui pouvait déplacer le texte caviardé au lieu de le supprimer.
+• Le caviardage ne supprime pas le texte des signets, des pièces jointes, des propriétés du document, de la structure d\'accessibilité, du JavaScript ni des étiquettes de page.
+• La compression ne ferme plus l\'application sur de rares PDF.
+• Les programmes auxiliaires ne sont jamais lancés depuis le dossier courant.
+• L\'enregistrement d\'un résultat n\'abîme plus le fichier choisi en cas d\'échec, et enregistrer ou abandonner un onglet ne supprime plus les résultats non enregistrés des autres onglets.
 '''
-RELEASE_NOTES['de-de'] = '''Version 1.15.2: Komprimierungskorrekturen und Sicherheitsupdates
+RELEASE_NOTES['de-de'] = '''Version 1.15.3: Korrektur der Schwärzung und Sicherheitsupdates
 
-• Die Komprimierung entfernt keine Farbverläufe mehr. Bei manchen PDFs verloren Seiten ihre Farbverläufe oder wurden leer. PDFs mit Farbverläufen überspringen jetzt den Schritt, der das verursacht hat, und werden daher möglicherweise weniger stark komprimiert als bisher.
-• Die Komprimierung dreht Seiten nicht mehr, um sie an der Richtung ihres Textes auszurichten.
-• Die Komprimierung behält die unsichtbare Textebene der Texterkennung (OCR), sodass komprimierte Scans durchsuchbar bleiben, und in den meisten Fällen auch Links, Formularwerte, Anhänge und Metadaten.
-• Konvertieren und Importieren fragen jetzt nach, bevor eine vorhandene Datei mit demselben Namen ersetzt wird.
-• Sicherheit: pypdf 6.21.2 schließt drei schwerwiegende Lücken, die eine manipulierte PDF-Datei erreichen konnte, dazu Pillow 13.0.0.
-• Bekanntes Problem: Bei seltenen PDFs kann die Komprimierung die App schließen. Die Ursache liegt in einer Drittanbieter-Bibliothek, eine Korrektur ist für das nächste Update geplant.
+• Wichtig: Wenn Sie in Version 1.15.2 oder früher Schwärzen / Zensieren oder Vorhandenen Text bearbeiten verwendet oder vorhandene Nummern in Seitenzahlen ersetzt haben, kann der entfernte Text noch in diesen Dateien stehen. Schwärzen Sie das Originaldokument mit dieser Version erneut, bevor Sie es wieder weitergeben. Nach dem Update zeigt PDFApps diesen Hinweis beim Start an, bis Sie ihn schließen.
+• Die Schwärzung entfernt den Text jetzt auch auf Seiten, die um 90, 180 oder 270 Grad gedreht sind. Bisher konnten die Wörter unter dem schwarzen Kasten in der Datei bleiben.
+• Jede Schwärzung wird vor dem Speichern geprüft. Kann PDFApps sie nicht bestätigen, wird nichts gespeichert und eine Meldung nennt die Seite.
+• Die Schwärzung umgeht einen Fehler der PDF-Bibliothek, der geschwärzten Text verschieben statt entfernen konnte.
+• Die Schwärzung entfernt keinen Text aus Lesezeichen, Anhängen, Dokumenteigenschaften, der Barrierefreiheitsstruktur, JavaScript oder Seitenbeschriftungen.
+• Die Komprimierung schließt die App bei seltenen PDFs nicht mehr.
+• Hilfsprogramme werden nie aus dem aktuellen Ordner gestartet.
+• Das Speichern eines Ergebnisses beschädigt die gewählte Datei nicht mehr, wenn es fehlschlägt, und Speichern oder Verwerfen in einem Tab löscht nicht mehr die ungespeicherten Ergebnisse der anderen Tabs.
 '''
-RELEASE_NOTES['zh-cn'] = '''版本 1.15.2：压缩修复及安全更新
+RELEASE_NOTES['zh-cn'] = '''版本 1.15.3：涂黑修复及安全更新
 
-• 压缩不再移除颜色渐变。在某些 PDF 中，页面会丢失渐变或变成空白。包含渐变的 PDF 现在会跳过导致该问题的步骤，因此压缩效果可能不如以前。
-• 压缩不再为了顺应文字方向而旋转页面。
-• 压缩会保留 OCR 添加的不可见文本层，使压缩后的扫描件仍可搜索；在大多数情况下，还会保留链接、表单值、附件和元数据。
-• “转换”和“导入”现在会在替换同名的现有文件之前进行询问。
-• 安全：pypdf 升级至 6.21.2，修复三个特制 PDF 可触发的高危问题；Pillow 升级至 13.0.0。
-• 已知问题：在少数 PDF 上，压缩可能导致应用关闭。原因在于第三方库，修复计划在下一次更新中发布。
+• 重要：如果您在 1.15.2 或更早版本中使用过“涂黑/遮盖”或“编辑现有文字”，或在“页码”中替换过现有页码，已删除的文字可能仍留在这些文件中。请在再次分享之前，用此版本从原始文档重新涂黑。更新后，PDFApps 会在启动时显示此提醒，直到您将其关闭。
+• 涂黑现在也会删除旋转了 90、180 或 270 度的页面上的文字。以前，黑框下的文字可能仍留在文件中。
+• 每次涂黑在保存前都会经过检查。如果 PDFApps 无法确认，则不会保存任何内容，并提示所在页码。
+• 涂黑会绕过 PDF 库的一个缺陷，该缺陷可能会移动被涂黑的文字，而不是将其删除。
+• 涂黑不会删除书签、附件、文档属性、无障碍结构、JavaScript 或页面标签中的文字。
+• 在少数 PDF 上，压缩不再导致应用关闭。
+• 辅助程序不再从当前文件夹启动。
+• 保存失败时不再损坏所选文件；在一个标签页中保存或放弃结果，不再删除其他标签页中未保存的结果。
 '''
-RELEASE_NOTES['it-it'] = '''Versione 1.15.2: Correzioni della compressione e aggiornamenti di sicurezza
+RELEASE_NOTES['it-it'] = '''Versione 1.15.3: Correzione dell\'oscuramento e aggiornamenti di sicurezza
 
-• La compressione non rimuove più le sfumature di colore. In alcuni PDF, le pagine perdevano le sfumature o risultavano vuote. I PDF con sfumature saltano ora il passaggio che causava il problema, quindi potrebbero essere compressi meno di prima.
-• La compressione non ruota più le pagine per seguire la direzione del testo.
-• La compressione mantiene il livello di testo invisibile aggiunto dall\'OCR, così le scansioni compresse restano ricercabili, e nella maggior parte dei casi mantiene anche link, valori dei moduli, allegati e metadati.
-• Converti e Importa chiedono ora conferma prima di sostituire un file esistente con lo stesso nome.
-• Sicurezza: pypdf 6.21.2, che chiude tre vulnerabilità di gravità elevata sfruttabili da un PDF manipolato, e Pillow 13.0.0.
-• Problema noto: su rari PDF, la compressione può chiudere l\'app. La causa è in una libreria di terze parti e una correzione è prevista per il prossimo aggiornamento.
+• Importante: se nella versione 1.15.2 o precedente hai usato Oscura / Censura o Modifica testo esistente, o hai sostituito numeri esistenti in Numerazione pagine, il testo rimosso potrebbe essere ancora presente in quei file. Oscura di nuovo il documento originale con questa versione prima di condividerlo. Dopo l\'aggiornamento, PDFApps mostra questo avviso all\'avvio, finché non lo chiudi.
+• L\'oscuramento ora rimuove il testo anche nelle pagine ruotate di 90, 180 o 270 gradi. Prima le parole sotto il riquadro nero potevano restare nel file.
+• Ogni oscuramento viene verificato prima del salvataggio. Se PDFApps non può confermarlo, non salva nulla e un messaggio indica la pagina.
+• L\'oscuramento aggira un difetto della libreria PDF che poteva spostare il testo oscurato invece di rimuoverlo.
+• L\'oscuramento non rimuove il testo da segnalibri, allegati, proprietà del documento, struttura di accessibilità, JavaScript o etichette di pagina.
+• La compressione non chiude più l\'app su rari PDF.
+• I programmi ausiliari non vengono mai avviati dalla cartella corrente.
+• Il salvataggio di un risultato non danneggia più il file scelto quando non riesce, e salvare o scartare una scheda non elimina più i risultati non salvati delle altre schede.
 '''
-RELEASE_NOTES['nl-nl'] = '''Versie 1.15.2: Compressiefixes en beveiligingsupdates
+RELEASE_NOTES['nl-nl'] = '''Versie 1.15.3: Oplossing voor redigeren en beveiligingsupdates
 
-• Compressie verwijdert geen kleurverlopen meer. Bij sommige PDF\'s verloren pagina\'s hun kleurverlopen of werden ze leeg. PDF\'s met kleurverlopen slaan nu de stap over die dit veroorzaakte, waardoor ze mogelijk minder sterk worden gecomprimeerd dan voorheen.
-• Compressie draait pagina\'s niet meer om de richting van hun tekst te volgen.
-• Compressie behoudt de onzichtbare tekstlaag die OCR toevoegt, zodat gecomprimeerde scans doorzoekbaar blijven, en behoudt in de meeste gevallen ook koppelingen, formulierwaarden, bijlagen en metadata.
-• Converteren en Importeren vragen nu om bevestiging voordat een bestaand bestand met dezelfde naam wordt vervangen.
-• Beveiliging: pypdf 6.21.2, met drie ernstige problemen verholpen die een gemanipuleerde PDF kon bereiken, en Pillow 13.0.0.
-• Bekend probleem: bij zeldzame PDF\'s kan compressie de app afsluiten. De oorzaak ligt in een externe bibliotheek en een oplossing staat gepland voor de volgende update.
+• Belangrijk: als u in versie 1.15.2 of eerder Redigeren / Censureren of Bestaande tekst bewerken hebt gebruikt, of bestaande nummers in Paginanummers hebt vervangen, kan de verwijderde tekst nog in die bestanden staan. Redigeer het originele document opnieuw met deze versie voordat u het weer deelt. Na de update toont PDFApps deze waarschuwing bij het starten, totdat u die sluit.
+• Redigeren verwijdert nu ook de tekst op pagina\'s die 90, 180 of 270 graden zijn gedraaid. Eerder konden de woorden onder het zwarte vlak in het bestand blijven staan.
+• Elke redactie wordt vóór het opslaan gecontroleerd. Als PDFApps die niet kan bevestigen, wordt niets opgeslagen en noemt een melding de pagina.
+• Redigeren omzeilt een fout in de PDF-bibliotheek die geredigeerde tekst kon verplaatsen in plaats van verwijderen.
+• Redigeren verwijdert geen tekst uit bladwijzers, bijlagen, documenteigenschappen, de toegankelijkheidsstructuur, JavaScript of paginalabels.
+• Comprimeren sluit de app niet meer af bij zeldzame PDF\'s.
+• Hulpprogramma\'s worden nooit vanuit de huidige map gestart.
+• Het opslaan van een resultaat beschadigt het gekozen bestand niet meer als het mislukt, en opslaan of verwerpen in één tabblad verwijdert niet langer de niet-opgeslagen resultaten van andere tabbladen.
 '''
 
 # ============================================================

@@ -257,6 +257,7 @@
                 <li><strong>Positions:</strong> top-left, top-center, top-right, bottom-left, bottom-center, bottom-right.</li>
                 <li><strong>Formats:</strong> <code>1</code>, <code>Page 1</code>, <code>1/10</code>, <code>1 of 10</code>.</li>
                 <li><strong>Options:</strong> starting number, font size, skip pages, remove existing numbers first.</li>
+                <li><strong>Limits:</strong> pages that use their own unit of measure (UserUnit) are refused. Replacing existing numbers removes only the old number's line and is checked like a redaction; if PDFApps cannot confirm it, nothing is saved.</li>
             </ul>
         </section>
 
@@ -264,16 +265,17 @@
             <h2>Visual Editor</h2>
             <p>The editor has 9 modes selectable from the right panel:</p>
             <ul class="docs-list">
-                <li><strong>Redact / Censor</strong> - draw a black rectangle to permanently hide content</li>
+                <li><strong>Redact / Censor</strong> - draw a black rectangle to remove the content under it; see the checks and limits below</li>
                 <li><strong>Add Text</strong> - click anywhere to insert text with custom size and color</li>
                 <li><strong>Add Image</strong> - drag a rectangle to insert an image (PNG, JPG)</li>
                 <li><strong>Highlight</strong> - color overlay on selected text</li>
                 <li><strong>Note / Comment</strong> - sticky note with a popup balloon</li>
                 <li><strong>Fill Forms</strong> - auto-detects PDF form fields and lets you fill them</li>
-                <li><strong>Edit Text</strong> - click existing text to modify it</li>
+                <li><strong>Edit existing text</strong> - click existing text to modify it (not available on turned pages or on pages that use their own unit of measure)</li>
                 <li><strong>Signature</strong> - draw, type, or import a signature; drag to place</li>
                 <li><strong>Select</strong> - text selection and copy mode</li>
             </ul>
+            <p><strong>Redaction checks and limits.</strong> Redact / Censor, Edit existing text and replacing existing numbers in Page numbers all remove text, and PDFApps checks each removal before saving. If it cannot confirm that the text is gone and the rest of the page is unchanged, it saves nothing and names the page; in the editor, your edits stay pending. Redaction removes content from the page only: it does not remove the same words from the document's accessibility structure, metadata, bookmarks, attachments, JavaScript or page labels, and copies of the text kept in uncommon hidden entries of the page can stay in the file. The check does not see text drawn as shapes or inside images, or content on hidden layers. If any of these may hold what you are redacting, do not rely on redaction alone. Redacting over a comment with text or a filled-in form field is refused in this version. On pages with inline images a redaction can also be refused, and the check can refuse a redaction that removed only what it should.</p>
             <p>Use <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> to undo/redo. Click <strong>Apply and Save</strong> to write all pending edits to a new PDF.</p>
         </section>
 
@@ -398,7 +400,7 @@
             <span>© 2026 Nelson Duarte · Made with ♥ for the open web</span>
             <div class="footer-bottom-links">
                 <a href="https://github.com/nelsonduarte/PDFApps">GitHub</a>
-                <a href="/changelog">v1.15.2</a>
+                <a href="/changelog">v1.15.3</a>
             </div>
         </div>
     </div>

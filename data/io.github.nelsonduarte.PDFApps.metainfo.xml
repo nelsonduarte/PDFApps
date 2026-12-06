@@ -98,6 +98,26 @@
   </provides>
 
   <releases>
+    <release version="1.15.3" date="2026-12-07">
+      <description>
+        <p>Redaction fix, safer saving and security updates:</p>
+        <ul>
+          <li>If you redacted a PDF with 1.15.2 or earlier, the removed text may still be in the file: redo the redaction from the original with this version</li>
+          <li>After updating from an earlier version, the app shows this warning when it starts, until you close it</li>
+          <li>Redaction removes the text on pages turned by 90, 180 or 270 degrees, where it could stay in the file before</li>
+          <li>Every redaction is checked before saving, and nothing is saved when it cannot be confirmed</li>
+          <li>Redaction works around a PDF library defect that could move the redacted text instead of removing it</li>
+          <li>Page numbers sit upright at the visible edge of turned pages, and replacing them keeps the line above</li>
+          <li>Redaction does not remove text from the accessibility structure, metadata, bookmarks, attachments, JavaScript or page labels</li>
+          <li>Windows: helper programs are never started from the current folder</li>
+          <li>Compression no longer closes the app on rare PDFs</li>
+          <li>Saving a result never damages the chosen file when the save fails</li>
+          <li>Saving or discarding one tab no longer deletes other tabs' unsaved results</li>
+          <li>Snap: file dialogs open in the home folder, saving there works, and Wayland start-up fixes</li>
+          <li>Security: pypdf 6.21.4 or later; soupsieve 4.0.0 or later where Python 3.11.5 or later is used</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.15.2" date="2026-10-29">
       <description>
         <p>Compression fixes, overwrite prompts and security updates:</p>

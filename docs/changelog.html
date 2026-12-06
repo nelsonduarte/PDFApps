@@ -65,11 +65,43 @@
 
 <section>
     <div class="container" style="max-width: 880px;">
+        <div class="release" id="v1.15.3">
+            <div class="release-header">
+                <span class="version-tag">v1.15.3</span>
+                <span class="release-date">December 7, 2026</span>
+                <span class="release-badge">Latest</span>
+            </div>
+            <h3>Redaction that removes the text from the file, safer saving, and security updates</h3>
+            <ul class="docs-list">
+                <li><strong>If you redacted a PDF with 1.15.2 or earlier</strong>: the text under the black box may still be in the saved file, even if the page looked right. This affects Redact / Censor, Edit existing text and replacing existing numbers in Page numbers. It is more likely on pages turned by 90, 180 or 270 degrees and in files compressed with PDFApps, but it is not limited to them. Looking at the page is not enough to tell. Redo those redactions with this version, from the original documents, before you share them again. If you already shared a file redacted this way, treat what was under the black boxes as possibly readable.</li>
+                <li><strong>A one-time notice in the app</strong>: after updating from an earlier version, PDFApps shows this warning when it starts, until you close it. Its Learn more button opens this entry. A new installation does not show it.</li>
+                <li><strong>Redaction on turned pages</strong>: on pages turned by 90, 180 or 270 degrees, Redact / Censor used the area drawn on screen as if the page were not turned, so the text under the black box could stay in the saved file while other text was removed. The area is now converted to the page's own position before redacting, and the black box lands where you drew it.</li>
+                <li><strong>Every redaction is checked before saving</strong>: Redact / Censor, Edit existing text and replacing existing numbers in Page numbers now go through the same check. The text under the area must be gone, the text around it must stay where it was, the rest of the page must look the same, and no comment with text or filled-in form field may stay over the area. If PDFApps cannot confirm all of this, it saves nothing and names the page; in the editor, your edits stay pending. The saved file is checked again before it replaces the destination.</li>
+                <li><strong>Text moved instead of removed</strong>: in some PDFs, depending on how their text is written, a defect in the PDF library PDFApps uses could move the redacted text instead of removing it, on any page. PDFApps now rewrites that text in an equivalent form before redacting, and keeps the rewrite only if the page looks exactly the same. When it cannot, the check above decides, and the save can be refused.</li>
+                <li><strong>Page numbers on turned pages</strong>: numbers are now looked for and written at the visible edge of the page, upright. Replacing existing numbers removes only the old number's line, under a white box, so the line above it stays, and the result is checked.</li>
+                <li><strong>Refused in this version, with a message</strong>: redacting over a comment with text or a filled-in form field; editing existing text on turned pages; editing existing text or adding page numbers on pages that use their own unit of measure (UserUnit); and redacting, editing text or numbering pages turned by an angle that is not a multiple of 90 degrees.</li>
+                <li><strong>What redaction does not remove</strong>: redaction removes content from the page. It does not remove the same words from the document's accessibility structure, its properties (metadata), bookmarks, attachments, JavaScript or page labels, and copies of the text kept in uncommon hidden entries of the page can stay in the file. The check does not see text drawn as shapes or inside images, or content on hidden layers. If those may hold what you are redacting, do not rely on redaction alone. A redacted page also loses its embedded thumbnail and its private application data.</li>
+                <li><strong>No helper programs from the current folder (Windows)</strong>: PDFApps, its installer and its uninstaller now start the Windows programs they need by their full path, and use a Ghostscript or Tesseract found on the system only from a full path, so a file with the same name in the folder PDFApps was started from can no longer run in their place. The Help button opens its page through Windows' handler for web links. The uninstaller removes the installation folder again when Git Bash is installed.</li>
+                <li><strong>Compression no longer closes the app</strong>: on rare PDFs, compression closed PDFApps because of a defect in its PDF library. The font optimization step now runs in a separate process: if it fails, the file is still compressed and a message says the fonts were not optimized. The temporary files of each compression go into one private folder, removed when it ends.</li>
+                <li><strong>Saving never damages the chosen file</strong>: when saving a result failed, PDFApps could fall back to a copy that emptied the chosen file first. It now shows the error, leaves the file as it was and keeps the result in its tab. A folder that does not accept new files has its own message.</li>
+                <li><strong>Results in other tabs are kept</strong>: in compact mode, saving or discarding the result of one tab deleted the unsaved results of the other tabs. They are now kept, and two tabs whose files have the same name no longer overwrite each other's result.</li>
+                <li><strong>Tabs stay in place</strong>: tabs can no longer be dragged. Dragging one made it show, and close, another tab's document, and could discard a result that was not saved.</li>
+                <li><strong>Output files stay out of the viewer</strong>: a tool's output no longer loads into the viewer, the tab name or the recent files. On Windows this ends save failures caused by the viewer holding the file open, for example when encrypting twice or saving in the Editor.</li>
+                <li><strong>Closing with unsaved results</strong>: choosing Save when closing the window no longer closes it if the save does not happen, and Save when closing a tab saves that tab. Most tools now refuse to write over their own input file and say so before running.</li>
+                <li><strong>Snap</strong>: file dialogs open in your home folder, saving directly in the home folder works, a save the desktop portal would have lost now asks for another location, and fixes for starting under Wayland. The Snap no longer requests network access.</li>
+                <li><strong>Progress window</strong>: it no longer comes back and stays open after a task ends.</li>
+                <li><strong>Start-up</strong>: PDFApps starts even when the language saved in its settings is not valid.</li>
+                <li><strong>In-app updates</strong>: before updating, PDFApps asks about unsaved work, and it does not update while a task is still running. On Linux, the tar.gz version now checks the downloaded file before replacing itself and can go back if the new version does not start. With the tar.gz of 1.15.2 or earlier, the in-app update shows "No download available for this platform." Download 1.15.3 from the <a href="/download">Download page</a> and replace the old file.</li>
+                <li><strong>Windows installer</strong>: the splash screen shows the app logo without a pink edge.</li>
+                <li><strong>Security &amp; dependencies</strong>: pypdf 6.21.4 or later and below 7, closing CVE-2026-119203 to CVE-2026-119209 (the 1.15.2 binaries were already built with 6.21.4); soupsieve 4.0.0 or later where Python 3.11.5 or later is used, closing CVE-2026-126190 to CVE-2026-126193 (in 1.15.2, every channel but the Snap had 3.0.4, affected only by CVE-2026-126190). The Snap keeps soupsieve 2.10 until it moves to a newer base; PDFApps does not use the affected feature.</li>
+                <li><strong>Known issues</strong>: the redaction check can refuse a redaction that removed only what it should; its tuning is planned for a later version. On pages with inline images, a redaction can also be refused. Editing existing text can still close the app on rare PDFs, for the same library defect that compression no longer hits. When Ghostscript is installed and its result is the smaller one, compressing can still lose form fields, attachments and links. The tar.gz needs system libraries such as libGL, so the Snap or the AUR is recommended on Linux. After an abrupt exit, a <code>pdfapps-compress-*</code> folder can stay in the temporary folder; delete it by hand. The macOS app is not yet signed or notarized by Apple; see <a href="/docs#macos-open">how to open it</a>.</li>
+            </ul>
+        </div>
+
         <div class="release">
             <div class="release-header">
                 <span class="version-tag">v1.15.2</span>
                 <span class="release-date">October 29, 2026</span>
-                <span class="release-badge">Latest</span>
             </div>
             <h3>Compression that keeps gradients, page orientation and OCR text, and security updates</h3>
             <ul class="docs-list">
@@ -491,7 +523,7 @@
             <span>© 2026 Nelson Duarte · Made with ♥ for the open web</span>
             <div class="footer-bottom-links">
                 <a href="https://github.com/nelsonduarte/PDFApps">GitHub</a>
-                <a href="/changelog">v1.15.2</a>
+                <a href="/changelog">v1.15.3</a>
             </div>
         </div>
     </div>

@@ -29,7 +29,7 @@ def dialog_start(name: str = "") -> str:
 
 DESKTOP = _snap_real_home() or _os.path.join(_os.path.expanduser("~"), "Desktop")
 
-APP_VERSION = "1.15.2"
+APP_VERSION = "1.15.3"
 GITHUB_REPO = "nelsonduarte/PDFApps"
 
 ACCENT   = "#14B8A6"   # main teal

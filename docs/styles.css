@@ -1162,6 +1162,41 @@ ol.docs-list li::before {
     margin-bottom: 0;
 }
 
+/* The app's redaction notice links to /changelog#v1.15.3: without this the
+   sticky header covers the top of the entry it lands on. */
+.release[id] {
+    scroll-margin-top: calc(var(--header-h) + 24px);
+}
+
+/* ── Site notice (index and download) ─────────────────────── */
+
+.site-notice {
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border);
+}
+
+.site-notice p {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 14px 0 14px 16px;
+    border-left: 4px solid var(--accent);
+    color: var(--text);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+}
+
+.site-notice a {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: 3px;
+}
+
+.site-notice a:hover {
+    color: var(--accent);
+}
+
 /* ── Mobile menu ──────────────────────────────────────────── */
 
 .mobile-menu-btn {
