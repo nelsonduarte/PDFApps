@@ -1,5 +1,10 @@
-"""PDFApps – TabPageNumbers: add page numbers to a PDF."""
+"""PDFApps – TabPageNumbers: add page numbers to a PDF.
 
+The tab gathers the options and asks; finding, replacing and writing the
+numbers is in the pure ``app.tools._page_numbers_core``.
+"""
+
+import functools
 import os
 
 from PySide6.QtCore import Qt
@@ -14,6 +19,8 @@ from app.utils import (section, info_lbl, parse_pages, show_error,
                        WrongPasswordError)
 from app.constants import DESKTOP
 from app.widgets import DropFileEdit
+from app.tools._page_numbers_core import (band_height, find_numbers,
+                                          number_pages, verify_numbers)
 
 
 _POSITIONS = [
@@ -151,7 +158,6 @@ class TabPageNumbers(BasePage):
         font_size = self.spin_size.value()
         start_page = self.spin_start_page.value() - 1  # 0-indexed
         start_num = self.spin_start_number.value()
-        margin = max(18, font_size + 8)
         txt = self.edit_pages.text().strip()
 
         # ── Phase 1 (main thread): scan for existing numbers and prompt.
@@ -159,42 +165,25 @@ class TabPageNumbers(BasePage):
         # target page, so it stays fast enough not to need a worker.
         # The user-visible Yes/No/Cancel decision must run on the main
         # thread anyway, and re-entering the worker for a second phase
-        # would add complexity without a perceived speedup.
+        # would add complexity without a perceived speedup. A page the
+        # tool cannot number (its own unit of measure, a rotation it
+        # cannot read) is refused here, before the question.
         try:
-            import pymupdf, re
             with self._open_pymupdf(pdf_path) as doc:
                 total = doc.page_count
                 targets = set(parse_pages(txt, total)) if txt else set(range(total))
-                band_h = max(50, font_size * 4)
-                num_re = re.compile(
-                    r"^\s*(?:\d+\s*(?:/\s*\d+)?|"
-                    r"(?:page|página|pagina|seite|stránka)\s+\d+(?:\s+(?:of|de|sur|von|di|van)\s+\d+)?)\s*$",
-                    re.IGNORECASE,
-                )
-                # Plain (x0, y0, x1, y1) tuples — no pymupdf.Rect objects
-                # leak past the `with` block; the worker reconstructs
-                # them after re-opening the doc.
+                band_h = band_height(font_size)
+                # Plain (x0, y0, x1, y1) tuples (the tight band of each
+                # old number, TextPage space): nothing of the document
+                # leaks past the `with` block.
                 existing: list = []
                 for i in range(total):
                     if i not in targets or i < start_page:
                         continue
-                    page = doc[i]
-                    rect = page.rect
-                    if pos_code[0] == "t":
-                        band = pymupdf.Rect(0, 0, rect.width, band_h)
-                    else:
-                        band = pymupdf.Rect(0, rect.height - band_h, rect.width, rect.height)
-                    hits = []
-                    for block in page.get_text("dict", clip=band).get("blocks", []):
-                        if block.get("type") != 0:
-                            continue
-                        for line in block.get("lines", []):
-                            for span in line.get("spans", []):
-                                stxt = span.get("text", "").strip()
-                                if stxt and num_re.match(stxt):
-                                    hits.append(tuple(span["bbox"]))
-                    if hits:
-                        existing.append((i, hits))
+                    bands = find_numbers(doc[i], top=pos_code[0] == "t",
+                                         band_h=band_h)
+                    if bands:
+                        existing.append((i, bands))
         except Exception as e:
             show_error(self, e)
             return
@@ -226,6 +215,16 @@ class TabPageNumbers(BasePage):
 
         pwd = self._pdf_password
 
+        pages = [i for i in range(total) if i in targets and i >= start_page]
+        # {total} represents the count of numbered pages (not the last
+        # displayed number). With start_num=5 and 10 target pages, "Page 5
+        # of 10" reads as "5th display number, out of 10 numbered pages".
+        # The legacy `numbered_total + start_num - 1` produced "Page 14 of
+        # 14" on the last page, which conflates the display index with the
+        # total count and looks like an off-by-one bug to the reader.
+        labels = [fmt_template.format(n=start_num + k, total=numbered_total)
+                  for k in range(len(pages))]
+
         # ── Phase 2 (worker thread): apply redactions + insert numbers.
         # This is the slow part — apply_redactions rasterises the
         # affected regions and insert_text touches every target page.
@@ -239,64 +238,28 @@ class TabPageNumbers(BasePage):
                 # _open_pymupdf and raise a clear password error.
                 if not (pwd and doc.authenticate(pwd)):
                     raise WrongPasswordError(t("tool.err.wrong_password"))
+
+            def report(done, _label):
+                worker.progress.emit(done, t("progress.page_numbers.page",
+                                             current=done,
+                                             total=numbered_total))
             try:
-                if replace:
-                    for pg_idx, rects in existing:
-                        if worker.is_cancelled():
-                            return None
-                        pg = doc[pg_idx]
-                        for bbox in rects:
-                            pg.add_redact_annot(pymupdf.Rect(*bbox), fill=(1, 1, 1))
-                        pg.apply_redactions()
-
-                counter = 0
-                for i in range(total):
-                    if i not in targets or i < start_page:
-                        continue
-                    if worker.is_cancelled():
-                        return None
-                    counter += 1
-                    n_display = start_num + counter - 1
-                    # {total} represents the count of numbered pages
-                    # (not the last displayed number). With start_num=5
-                    # and 10 target pages, "Page 5 of 10" reads as "5th
-                    # display number, out of 10 numbered pages". The
-                    # legacy `numbered_total + start_num - 1` produced
-                    # "Page 14 of 14" on the last page, which conflates
-                    # the display index with the total count and looks
-                    # like an off-by-one bug to the reader.
-                    label = fmt_template.format(
-                        n=n_display, total=numbered_total)
-
-                    page = doc[i]
-                    rect = page.rect
-                    # Estimate text width (rough: 0.5 * font_size per char)
-                    tw = len(label) * font_size * 0.5
-                    if pos_code[0] == "t":
-                        y = margin
-                    else:
-                        y = rect.height - margin + font_size * 0.3
-                    if pos_code[1] == "l":
-                        x = margin
-                    elif pos_code[1] == "c":
-                        x = (rect.width - tw) / 2
-                    else:
-                        x = rect.width - margin - tw
-
-                    page.insert_text(pymupdf.Point(x, y), label,
-                                     fontsize=font_size, fontname="helv",
-                                     color=(0, 0, 0))
-                    worker.progress.emit(counter,
-                                         t("progress.page_numbers.page",
-                                           current=counter,
-                                           total=numbered_total))
-
-                if worker.is_cancelled():
+                records = number_pages(
+                    doc, pages=pages, labels=labels, font_size=font_size,
+                    pos_code=pos_code, replace=existing if replace else (),
+                    report=report, should_cancel=worker.is_cancelled)
+                if records is None or worker.is_cancelled():
                     return None
+                # An old number removed: the written file is checked
+                # before it replaces anything.
+                verify = (functools.partial(verify_numbers, records=records,
+                                            password=pwd or None)
+                          if records else None)
                 self._atomic_pdf_write(
                     doc, out_path,
                     sources=[pdf_path],
                     save_opts={"garbage": 4, "deflate": True},
+                    verify=verify,
                 )
             finally:
                 doc.close()

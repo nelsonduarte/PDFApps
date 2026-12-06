@@ -14,10 +14,20 @@ These functions are pure (no Qt/UI/``self`` state): PyMuPDF (``pymupdf``) and th
 document/page objects are passed in as arguments, so they can be unit-tested
 headless. Kept in a dedicated module (extracted from ``app.editor.tab``) to keep
 the UI tab lean; ``app.editor.tab`` re-uses ``_reinsert_edited_text`` from here.
+
+The old text leaves through :func:`app.redaction.redact_areas` in strict mode:
+the removal is verified, and a removal that cannot be proven raises instead
+of falling back to a white box (fail closed). The text edit works on pages
+without rotation and with ``/UserUnit`` 1, on lines whose visible direction
+is (1, 0): :func:`text_edit_target` refuses the click elsewhere, and
+:func:`_reinsert_edited_text` refuses the save.
 """
 
 import html
 import logging
+
+from app.page_geometry import PageGeometry, PdfSafetyError, UnsupportedPageGeometry
+from app.redaction import redact_areas, tight_text_band
 
 
 _log = logging.getLogger(__name__)
@@ -201,32 +211,87 @@ def _text_edit_redaction_rect(pymupdf, edit, size):
     PyMuPDF's span ``bbox`` is inflated by the font's ascender/descender —
     often ~1.35x the point size — so redacting the raw bbox of a single line at
     normal (~1.2x) leading reaches into, and erases glyphs of, the lines
-    directly above and below (the adjacent-line clipping bug, A1). We instead
-    rebuild the band from the baseline with the documented PyMuPDF recipe::
-
-        y1 = origin.y - size * descender / (ascender - descender)   # descenders
-        y0 = y1 - size                                              # ~body top
-
-    The band is only ~one point size tall (not the inflated line height) yet it
-    still straddles the baseline, so ``apply_redactions`` — which removes a
-    glyph whose bbox merely INTERSECTS the rectangle — still deletes every
-    target glyph, while neighbours a full line-height away are left untouched.
-    Missing/degenerate metrics (or a band that would fall outside the original
-    bbox) fall back to the raw bbox, which is always safe for removal."""
+    directly above and below (the adjacent-line clipping bug, A1). The band
+    is :func:`app.redaction.tight_text_band`, shared with the page numbers:
+    about one point size tall, straddling the baseline, so it covers the
+    body of every target glyph. MuPDF does NOT remove a glyph the band
+    merely touches (it keeps one with 2 % of the line height under the
+    rectangle; see that function), which is what spares the neighbours a
+    line-height away; the strict check of the redaction refuses the save
+    if one went anyway. Missing/degenerate metrics (or a band that would
+    fall outside the original bbox) fall back to the raw bbox."""
     bbox = pymupdf.Rect(edit["bbox"])
     origin = edit.get("origin") or (bbox.x0, bbox.y1)
-    asc = float(edit.get("ascender") or 0)
-    desc = float(edit.get("descender") or 0)
-    span = asc - desc
-    if size > 0 and asc > 0 and desc < 0 and span > 1e-3:
-        y1 = float(origin[1]) - size * desc / span
-        y0 = y1 - size
-        # Adopt the tight band only when it is well-formed AND contained within
-        # the inflated bbox (with a hair of slack): this guarantees we never
-        # *expand* the deleted area and guards against odd origin/metrics.
-        if (y1 - y0) >= size * 0.5 and y0 >= bbox.y0 - 0.5 and y1 <= bbox.y1 + 0.5:
-            return pymupdf.Rect(bbox.x0, y0, bbox.x1, y1)
-    return bbox
+    return pymupdf.Rect(tight_text_band(bbox, origin, size,
+                                        edit.get("ascender"),
+                                        edit.get("descender")))
+
+
+def span_near(page, point, max_dist):
+    """The span of ``page`` closest to ``point``, with its line.
+
+    ``point`` is in the TextPage space, the space of ``get_text``. A span
+    whose bbox holds the point wins at once; otherwise the closest within
+    ``max_dist`` points. Returns ``(span, line)``, or ``(None, None)``.
+    """
+    px, py = float(point[0]), float(point[1])
+    found = found_line = None
+    best_dist = float(max_dist)
+    for block in page.get_text("dict")["blocks"]:
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                x0, y0, x1, y1 = span["bbox"]
+                # half-open, as MuPDF's fz_is_point_inside_rect
+                if x0 <= px < x1 and y0 <= py < y1:
+                    return span, line
+                cx = max(x0, min(px, x1))
+                cy = max(y0, min(py, y1))
+                dist = ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+                if dist < best_dist:
+                    best_dist = dist
+                    found, found_line = span, line
+    return found, found_line
+
+
+def _horizontal(direction):
+    return abs(direction[0] - 1.0) <= 1e-3 and abs(direction[1]) <= 1e-3
+
+
+def text_edit_target(page, visible_point, max_dist=3.0):
+    """The span a click in the text mode would edit, and whether it may be.
+
+    ``visible_point`` is the click in the visible space (the canvas's); it
+    is converted to the TextPage space before the spans are searched, so
+    the click lands on the span shown under it on a rotated page too.
+    Returns ``(span, refused)``: ``span`` is None when no span is within
+    ``max_dist``; ``refused`` is True when there is one but the text edit
+    cannot rewrite it safely (a rotated page, a ``/UserUnit`` that is not
+    1, a line whose visible direction is not (1, 0)), and also when the
+    page's geometry is refused outright, with no span.
+    """
+    try:
+        geom = PageGeometry.from_page(page)
+    except PdfSafetyError:
+        return None, True
+    span, line = span_near(page, geom.point_to_textpage(visible_point),
+                           max_dist)
+    if span is None:
+        return None, False
+    supported = (geom.rotation == 0 and geom.user_unit == 1.0
+                 and _horizontal(geom.dir_to_visible(line.get("dir", (1, 0)))))
+    return span, not supported
+
+
+def _require_plain_page(page):
+    """The save-side guard of :func:`text_edit_target`: no rotation, and
+    ``/UserUnit`` 1 (``insert_htmlbox`` and ``insert_text`` ignore it)."""
+    geom = PageGeometry.from_page(page)
+    if geom.rotation:
+        raise UnsupportedPageGeometry(
+            page.number, f"text edit at /Rotate {geom.rotation}")
+    geom.require_unit_scale(page.number)
 
 
 def _text_edit_layout_rect(pymupdf, page, edit, size):
@@ -265,10 +330,10 @@ def _warn_if_downscaled(htmlbox_result, edit, warn_fn):
     except Exception:
         return
     if scale < _MIN_LEGIBLE_SCALE or (spare_height is not None and spare_height < 0):
+        # Never the text, old or new (D10): the log outlives the edit.
         _log.warning(
             "edited text did not fit its box at the original size "
-            "(scale=%.2f); it was reduced to fit. old=%r",
-            scale, (edit.get("old_text") or "")[:40])
+            "(scale=%.2f); it was reduced to fit", scale)
         if warn_fn is not None:
             try:
                 warn_fn(edit)
@@ -276,7 +341,7 @@ def _warn_if_downscaled(htmlbox_result, edit, warn_fn):
                 _log.exception("text-fit warn_fn raised")
 
 
-def _reinsert_edited_text(pymupdf, doc, page, edit, warn_fn=None):
+def _reinsert_edited_text(pymupdf, doc, page, edit, warn_fn=None, records=None):
     """Redact the original span transparently and reinsert the edited text with
     the original size/weight/colour and — when possible — the exact font.
     Returns True if the original embedded font was reused (so the caller may run
@@ -285,10 +350,18 @@ def _reinsert_edited_text(pymupdf, doc, page, edit, warn_fn=None):
     ``warn_fn`` (optional): called with ``edit`` when the reinserted text did
     not fit at its original size and had to be scaled below the legibility floor
     — lets the caller surface a non-blocking heads-up instead of an unexplained
-    tiny line (S1)."""
+    tiny line (S1).
+
+    ``records`` (optional): a list that gets the
+    :class:`app.redaction.RedactionRecord` of the removal, for the check of
+    the written file. Raises :class:`app.page_geometry.PdfSafetyError` (a
+    subclass) on a rotated page, a ``/UserUnit`` that is not 1, or a
+    removal that cannot be proven: the page may be half changed and must
+    not be saved."""
     bbox = pymupdf.Rect(edit["bbox"])
     new_txt = (edit.get("new_text") or "").strip()
     size = _text_edit_size(edit)
+    _require_plain_page(page)
     # Capture the source font BEFORE redaction removes the glyphs (and the font).
     arch = ref = None
     if new_txt:
@@ -298,14 +371,16 @@ def _reinsert_edited_text(pymupdf, doc, page, edit, warn_fn=None):
     #    (images=0, graphics=0) so a coloured background/line-art survives. The
     #    rectangle is a vertically TIGHT body band (not the inflated line-height
     #    bbox) so adjacent lines are not clipped — see _text_edit_redaction_rect.
+    #    Strict: a neighbour the band only touched must not go either. A
+    #    removal that cannot be proven raises; there is no white-box fallback
+    #    any more (it painted over what it could not remove). On a page
+    #    without rotation the TextPage space is the visible one, so the band
+    #    needs no conversion; the rotated pages wait for 1.15.4 (R3b).
     redact_rect = _text_edit_redaction_rect(pymupdf, edit, size)
-    try:
-        page.add_redact_annot(redact_rect, fill=False, cross_out=False)
-        page.apply_redactions(images=0, graphics=0, text=0)
-    except Exception:
-        # Last-resort removal guarantee (previous behaviour): opaque white box.
-        page.add_redact_annot(redact_rect, fill=(1, 1, 1))
-        page.apply_redactions()
+    record = redact_areas(page, [tuple(redact_rect)], fill=None, images=0,
+                          graphics=0, strict=True)
+    if records is not None:
+        records.append(record)
     if not new_txt:
         return False
     color_hex = _text_edit_color_hex(edit)
