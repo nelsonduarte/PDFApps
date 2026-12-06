@@ -409,10 +409,11 @@ class _FakeWorker:
     def __init__(self, cancelled=False):
         self.emitted = []
         self.cancelled = cancelled
+        worker = self
 
         class _Signal:
-            def emit(inner, *args):
-                self.emitted.append(args)
+            def emit(self, *args):
+                worker.emitted.append(args)
 
         self.progress = _Signal()
 

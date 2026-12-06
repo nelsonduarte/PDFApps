@@ -149,7 +149,9 @@ def atomic_pdf_write(writer, dst: str, *,
                      sources: "Iterable[str] | None" = None,
                      save_opts: "dict | None" = None,
                      close_writer: bool = False,
-                     verify: "Callable[[str], object] | None" = None) -> None:
+                     # Unquoted: CodeQL does not count a quoted keyword-only
+                     # annotation as a use of the import (py/unused-import).
+                     verify: Callable[[str], object] | None = None) -> None:
     """Write a PdfWriter (pypdf) or pymupdf.Document to ``dst`` atomically.
 
     Two defensive layers fix the silent dataloss bug where opening

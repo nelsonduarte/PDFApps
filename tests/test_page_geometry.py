@@ -264,10 +264,17 @@ def test_rotation_zero_sets_zero_and_restores():
     assert page.rotation == 90
 
 
+def _boom():
+    # Raised from a call, not by a bare ``raise`` in the ``with``: CodeQL's
+    # control flow does not see pytest.raises swallow the exception, so it
+    # took the asserts after such a block for unreachable code.
+    raise RuntimeError("boom")
+
+
 def test_rotation_zero_restores_after_an_exception():
     page = geometry_doc(270, False, 1)[0]
     with pytest.raises(RuntimeError), rotation_zero(page):
-        raise RuntimeError("boom")
+        _boom()
     assert page.rotation == 270
 
 
@@ -301,7 +308,7 @@ def test_preserve_rotate_keys_restores_after_an_exception():
     doc, _pages = inherited_rotate_doc("90")
     with pytest.raises(RuntimeError), preserve_rotate_keys(doc, [0]):
         doc[0].set_rotation(180)
-        raise RuntimeError("boom")
+        _boom()
     assert doc.xref_get_key(doc[0].xref, "Rotate")[0] == "null"
     assert doc[0].rotation == 90
 

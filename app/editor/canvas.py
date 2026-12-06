@@ -125,7 +125,7 @@ class _EditPageJob(QRunnable):
             img = render_page_image(doc[self._idx], self._zoom, self._dpr)
             self.signals.page_ready.emit(self._gen, self._idx, img)
         except Exception:
-            import traceback, logging
+            import traceback
             logging.error("Edit page render failed (idx=%d):\n%s",
                           self._idx, traceback.format_exc())
         finally:

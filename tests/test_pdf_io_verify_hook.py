@@ -5,6 +5,7 @@ the destination as it was (or absent), no temporary file behind, and the
 exception reaches the caller. ``BasePage._atomic_pdf_write`` passes it on.
 """
 
+import inspect
 import os
 from pathlib import Path
 
@@ -174,7 +175,17 @@ def test_base_page_passes_verify_through(tmp_path):
     assert sorted(p.name for p in folder.iterdir()) == ["destino ç.pdf"]
 
 
-def test_verify_is_keyword_only():
-    with pytest.raises(TypeError):
-        pdf_io.atomic_pdf_write(PdfWriter(), "x.pdf", None, None, False,
-                                lambda p: None)
+def test_verify_is_keyword_only(tmp_path):
+    verify = inspect.signature(pdf_io.atomic_pdf_write).parameters["verify"]
+    assert verify.kind is inspect.Parameter.KEYWORD_ONLY
+    # inspect.signature follows __wrapped__, so a functools.wraps wrapper
+    # that takes the options positionally passes the check above: the call
+    # must fail too, on the arity check and not inside. A list, not a
+    # tuple: CodeQL (py/call/wrong-arguments) counts a starred tuple's
+    # items and would flag this deliberate call.
+    dst = tmp_path / "x.pdf"
+    positional = [PdfWriter(), str(dst), None, None, False, lambda p: None]
+    with pytest.raises(TypeError,
+                       match="takes 2 positional arguments but 6 were given"):
+        pdf_io.atomic_pdf_write(*positional)
+    assert list(tmp_path.iterdir()) == []
