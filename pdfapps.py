@@ -161,6 +161,12 @@ def main():
             # Paths delivered to the existing instance — quit silently.
             sys.exit(0)
 
+    # Before anything of this run writes the config: the files opened below
+    # go into the recent files, which creates the config of a fresh install
+    # and would make it look like an update. See app/redaction_notice.py.
+    from app import redaction_notice
+    show_redaction_notice = redaction_notice.decide_at_startup()
+
     app = QApplication(sys.argv)
     app.setApplicationName(" ")
     app.setApplicationDisplayName(" ")
@@ -183,6 +189,10 @@ def main():
     for pdf_arg in args.files:
         if os.path.isfile(pdf_arg) and pdf_arg.lower().endswith(".pdf"):
             window._load_and_track(pdf_arg)
+
+    if show_redaction_notice:
+        from app import redaction_notice_dialog
+        redaction_notice_dialog.open_when_idle(window)
 
     sys.exit(app.exec())
 
