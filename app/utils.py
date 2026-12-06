@@ -17,6 +17,7 @@ import qtawesome as qta
 from app import _exe_paths
 from app.i18n import t
 from app._shading_patterns import has_shading_pattern
+from app.page_geometry import PdfSafetyError
 from app.pdf_io import check_not_same_path, is_file_in_use_error, is_unwritable_folder_error
 from app.portal import (
     portal_free_suggestion, portal_rejects_folder, portal_rejects_saved_file,
@@ -1178,9 +1179,10 @@ def _warn_with_details(parent, text: str, exc: BaseException) -> None:
 def show_error(parent, exc: BaseException) -> None:
     """Show a translated, friendly error dialog with collapsible technical
     details. Logs the full exception (with traceback) to the log file,
-    except for the three exceptions below: each is logged as a warning with
-    no traceback, and a file in use or a folder that refused a file with
-    only the OS's error codes and the file names, not the exception text.
+    except for the four exceptions below: each is logged as a warning with
+    no traceback, a file in use or a folder that refused a file with only
+    the OS's error codes and the file names, and a refused write with only
+    its class, page and checks, never the exception text.
 
     Replaces the historical pattern:
         QMessageBox.critical(self, t("msg.error"), str(e))
@@ -1204,8 +1206,29 @@ def show_error(parent, exc: BaseException) -> None:
     warning icon, its own message as the primary text, and no details
     pane -- the same shape as the hand-rolled QMessageBox.warning the
     encrypt tool already uses for the identical situation.
+
+    A fourth, :class:`app.page_geometry.PdfSafetyError` (and its
+    subclasses), gets that same shape: a write the app refused because it
+    could not prove the result (a redaction it could not verify, a page it
+    cannot handle safely). Nothing was saved, and the class's
+    ``message_key`` says so and names the page. The log gets the class,
+    the page and the failed checks only: the exception's chained cause may
+    carry text from the page, and the log never holds text a redaction
+    removed.
     """
     from PySide6.QtWidgets import QMessageBox
+
+    if isinstance(exc, PdfSafetyError):
+        page = exc.page_index + 1
+        logging.warning("PDF write refused: %s on page %d (checks: %s)",
+                        type(exc).__name__, page,
+                        ", ".join(getattr(exc, "checks", ())) or "-")
+        box = QMessageBox(parent)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(t("msg.warning"))
+        box.setText(t(exc.message_key, page=page))
+        box.exec()
+        return
 
     if isinstance(exc, WrongPasswordError):
         # A wrong password is expected user input, not a fault: log at

@@ -19,7 +19,7 @@ import contextlib
 import os
 import sys
 import tempfile
-from typing import Iterable, TypeGuard
+from typing import Callable, Iterable, TypeGuard
 
 __all__ = ["atomic_pdf_write", "check_not_same_path", "is_file_in_use_error",
            "is_same_file", "is_unwritable_folder_error", "resolves_to_any"]
@@ -148,7 +148,10 @@ def is_unwritable_folder_error(exc: BaseException) -> TypeGuard[PermissionError]
 def atomic_pdf_write(writer, dst: str, *,
                      sources: "Iterable[str] | None" = None,
                      save_opts: "dict | None" = None,
-                     close_writer: bool = False) -> None:
+                     close_writer: bool = False,
+                     # Unquoted: CodeQL does not count a quoted keyword-only
+                     # annotation as a use of the import (py/unused-import).
+                     verify: Callable[[str], object] | None = None) -> None:
     """Write a PdfWriter (pypdf) or pymupdf.Document to ``dst`` atomically.
 
     Two defensive layers fix the silent dataloss bug where opening
@@ -177,6 +180,14 @@ def atomic_pdf_write(writer, dst: str, *,
     fails with a sharing violation. The tool pages leave the writer
     open (default ``False``) — they never save back onto the input
     handle, and some reuse the writer/doc after the call.
+
+    ``verify``, when given, is called with the temporary file's path
+    after the save (and after ``close_writer``) and BEFORE ``os.replace``:
+    the order is save, close, verify, replace. Whatever it raises is
+    raised from here, after the temporary file is deleted, so ``dst`` is
+    never touched by a write that did not verify. A ``verify`` that opens
+    the file must close it before returning, or ``os.replace`` fails on
+    Windows. With ``verify=None`` the behaviour is unchanged.
 
     Raises :class:`RuntimeError` with a translated message when the
     same-source check fails; the caller's existing ``show_error``
@@ -217,6 +228,8 @@ def atomic_pdf_write(writer, dst: str, *,
         # save→close→replace ordering exactly.
         if close_writer:
             writer.close()
+        if verify is not None:
+            verify(tmp)
         os.replace(tmp, dst)
     except Exception:
         with contextlib.suppress(Exception):

@@ -1,6 +1,7 @@
 """PDFApps – TabEditar: visual PDF editor tool tab."""
 
 import contextlib
+import functools
 import logging
 import os
 import tempfile
@@ -25,8 +26,10 @@ from app.widgets import DropFileEdit, ColorPickerButton
 from app.editor.canvas import PdfEditCanvas, _get_icon_cursor
 from app.editor.dialogs import _NoteDialog
 from app.editor.apply_edits import apply_pending_edits
+from app.editor.text_reinsert import text_edit_target
 from app.pdf_io import atomic_pdf_write
 from app.pdf_password import authenticate_pymupdf, decrypt_pypdf
+from app.redaction import verify_saved
 
 
 _log = logging.getLogger(__name__)
@@ -928,8 +931,17 @@ class TabEditar(QWidget):
             import pymupdf
             # Small PDF-point tolerance so thin glyphs / bbox edges are
             # still considered a "hit". Too large and clicks between
-            # paragraphs would hijack the edit flow.
-            hit = self._canvas.get_span_at(page_idx, pdf_pt, max_dist=3.0)
+            # paragraphs would hijack the edit flow. The click is in the
+            # visible space and the spans in the TextPage's, which differ
+            # on a rotated page: text_edit_target converts it, and refuses
+            # a span the text edit cannot rewrite safely yet, before any
+            # pending edit exists.
+            hit, refused = (text_edit_target(doc[page_idx], pdf_pt,
+                                             max_dist=3.0)
+                            if doc else (None, False))
+            if refused:
+                self._status(t("edit.err.text_edit_unsupported_here"))
+                return
             if hit:
                 self._canvas.begin_inline_text_edit(hit, page_idx)
                 return
@@ -1223,6 +1235,7 @@ class TabEditar(QWidget):
         # instead of re-saving the same content unchanged.
         if not self._user_pending:
             QMessageBox.warning(self, t("msg.warning"), t("msg.no_pending")); return
+        doc = None
         try:
             import pymupdf
             # CRIT-2 (R10): peek the encryption status BEFORE releasing
@@ -1283,10 +1296,12 @@ class TabEditar(QWidget):
             # Atomic save via the shared low-level writer (R3): the exact
             # tempfile + os.replace path every BasePage tool already uses,
             # reused here instead of a duplicated mkstemp/save/replace
-            # block. ``close_writer=True`` preserves the editor's original
-            # save→close→replace ordering — ``doc`` was opened from
+            # block. ``close_writer=True`` keeps the editor's
+            # save→close→(verify)→replace ordering — ``doc`` was opened from
             # ``self._doc_path`` so on Windows its handle must be released
             # before the rename (the user may be overwriting the input).
+            # When content was removed, ``verify_saved`` checks the written
+            # file before it replaces anything.
             # ``save_opts`` is built with ``dict(...)`` so the encryption
             # kwargs (encryption=…, user_pw=…, owner_pw=…) read exactly as
             # the direct ``doc.save`` call did before.
@@ -1310,7 +1325,12 @@ class TabEditar(QWidget):
                 )
             else:
                 save_opts = dict(garbage=4, deflate=True)
-            atomic_pdf_write(doc, out, save_opts=save_opts, close_writer=True)
+            records = _apply_result.redaction_records
+            verify = (functools.partial(verify_saved, records=records,
+                                        password=self._pdf_password or None)
+                      if records else None)
+            atomic_pdf_write(doc, out, save_opts=save_opts, close_writer=True,
+                             verify=verify)
             if reencrypt:
                 _log.info("Re-encrypted output with user password as owner")
             self._pending.clear(); self._pending_list.clear()
@@ -1328,7 +1348,15 @@ class TabEditar(QWidget):
             # Reload the saved file
             self._load_pdf(out)
         except Exception as e:
+            # Nothing reached the destination (a refused save never
+            # replaces it): the edits stay pending, and the canvas gets
+            # back the document the save released, without losing the
+            # page or the zoom, so the user can drop the refused edit.
+            self._canvas.reacquire_doc()
             show_error(self, e)
+        finally:
+            if doc is not None and not doc.is_closed:
+                doc.close()
 
     @staticmethod
     def _pymupdf_permissions_of(doc) -> int:

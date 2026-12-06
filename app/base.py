@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import shutil
-from typing import Iterable
+from typing import Callable, Iterable
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from shiboken6 import isValid
@@ -21,11 +21,11 @@ from app.utils import (ToolHeader, ActionBar, scrolled, _paint_bg,
                        WrongPasswordError, ask_output_folder, ask_save_path,
                        refuse_own_input)
 
-# Iterable is referenced via string-typed annotations in
-# _atomic_pdf_write / _check_not_same_path; keep it importable so
+# Iterable and Callable are referenced via string-typed annotations in
+# _atomic_pdf_write / _check_not_same_path; keep them importable so
 # tooling that resolves forward refs (e.g. typing.get_type_hints)
-# finds the symbol.
-__all__ = ["BasePage", "Iterable"]
+# finds the symbols.
+__all__ = ["BasePage", "Callable", "Iterable"]
 
 
 def _breakable(text: str) -> str:
@@ -676,16 +676,21 @@ class BasePage(QWidget):
     @staticmethod
     def _atomic_pdf_write(writer, dst: str, *,
                           sources: "Iterable[str] | None" = None,
-                          save_opts: "dict | None" = None) -> None:
+                          save_opts: "dict | None" = None,
+                          verify: "Callable[[str], object] | None" = None,
+                          ) -> None:
         """Write a PdfWriter (pypdf) or pymupdf.Document to ``dst`` atomically.
 
         Thin wrapper around :func:`app.pdf_io.atomic_pdf_write` (R3):
         the tempfile + ``os.replace`` + same-source-guard logic now
         lives in the low-level ``pdf_io`` module so ``TabEditar._run``
         reuses the identical write path instead of duplicating it.
-        Kept as a ``@staticmethod`` with the same signature so the
-        ~20 ``self._atomic_pdf_write`` / ``BasePage._atomic_pdf_write``
-        call sites and the regression tests are untouched.
+        Kept as a ``@staticmethod`` whose arguments keep their names and
+        defaults, so the ~20 ``self._atomic_pdf_write`` /
+        ``BasePage._atomic_pdf_write`` call sites and the regression
+        tests are untouched. ``verify`` (keyword only, default None) is
+        passed through: it checks the temporary file before it replaces
+        ``dst`` (see :func:`app.pdf_io.atomic_pdf_write`).
 
         The two defensive layers are unchanged:
 
@@ -709,7 +714,7 @@ class BasePage(QWidget):
         path surfaces it as a friendly dialog.
         """
         pdf_io.atomic_pdf_write(writer, dst, sources=sources,
-                                save_opts=save_opts)
+                                save_opts=save_opts, verify=verify)
 
     # ── background-task helper ────────────────────────────────────────────
 

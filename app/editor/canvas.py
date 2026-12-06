@@ -1,6 +1,7 @@
 """PDFApps – PdfEditCanvas: continuous-scroll visual PDF edit canvas."""
 
 import contextlib
+import logging
 import os
 
 from PySide6.QtCore import Qt, Signal, QRect, QPoint, QObject, QRunnable, QThreadPool, QEvent
@@ -10,6 +11,8 @@ from PySide6.QtWidgets import QWidget, QSizePolicy, QLineEdit
 from app.constants import ACCENT, BG_INNER, TEXT_SEC, _LN, _LI
 from app.i18n import t
 from app.page_image import render_page_image
+
+_log = logging.getLogger(__name__)
 
 _NOTE_ICON_SIZE = 22
 _PAGE_GAP = 4
@@ -122,7 +125,7 @@ class _EditPageJob(QRunnable):
             img = render_page_image(doc[self._idx], self._zoom, self._dpr)
             self.signals.page_ready.emit(self._gen, self._idx, img)
         except Exception:
-            import traceback, logging
+            import traceback
             logging.error("Edit page render failed (idx=%d):\n%s",
                           self._idx, traceback.format_exc())
         finally:
@@ -291,23 +294,8 @@ class PdfEditCanvas(QWidget):
         otherwise the closest span within `max_dist` (if any) is returned.
         """
         if not self._doc: return None
-        import pymupdf
-        page = self._doc[page_idx]
-        click = pymupdf.Point(pdf_pt.x, pdf_pt.y)
-        found, best_dist = None, float(max_dist)
-        for block in page.get_text("dict")["blocks"]:
-            if block.get("type") != 0: continue
-            for line in block.get("lines", []):
-                for span in line.get("spans", []):
-                    bbox = pymupdf.Rect(span["bbox"])
-                    if bbox.contains(click):
-                        return span
-                    cx = max(bbox.x0, min(click.x, bbox.x1))
-                    cy = max(bbox.y0, min(click.y, bbox.y1))
-                    dist = ((click.x - cx)**2 + (click.y - cy)**2) ** 0.5
-                    if dist < best_dist:
-                        best_dist = dist; found = span
-        return found
+        from app.editor.text_reinsert import span_near
+        return span_near(self._doc[page_idx], (pdf_pt.x, pdf_pt.y), max_dist)[0]
 
     # ── inline text edit ────────────────────────────────────────────────
 
@@ -527,6 +515,30 @@ class PdfEditCanvas(QWidget):
 
     def release_doc(self):
         if self._doc: self._doc.close(); self._doc = None
+
+    def reacquire_doc(self) -> bool:
+        """Reopen the document a failed save released, keeping the page, the
+        zoom, the overlays and the render state: unlike :meth:`load`, which
+        starts over. Does nothing while a document is open. Returns whether
+        the canvas holds a document afterwards; a file that no longer opens
+        is logged and leaves the canvas as the failed save did."""
+        if self._doc is not None:
+            return True
+        if not self._path:
+            return False
+        import pymupdf
+        try:
+            doc = pymupdf.open(self._path)
+            if doc.needs_pass and self._password:
+                doc.authenticate(self._password)
+        except Exception:
+            # The save already failed and its own error is being shown; a
+            # second dialog for this would bury it.
+            _log.warning("could not reopen the document after a failed save",
+                         exc_info=True)
+            return False
+        self._doc = doc
+        return True
 
     def close_doc(self):
         self._cancel_inline()
