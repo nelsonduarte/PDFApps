@@ -98,7 +98,7 @@
   </provides>
 
   <releases>
-    <release version="1.15.3" date="2026-12-07">
+    <release version="1.15.3" date="2026-12-08">
       <description>
         <p>Redaction fix, safer saving and security updates:</p>
         <ul>
