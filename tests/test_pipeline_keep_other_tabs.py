@@ -474,21 +474,22 @@ def test_a_run_after_the_pages_dir_was_deleted_gets_a_new_one(env, monkeypatch, 
         win._load_and_track(env.a)
         first = win._viewer
         _pending(win, first, env.a,
-                 _result_bytes(env, "alfa rodado ç.pdf", "ALFA RESULT", 2))
-        rotate = _page(win, TabRotar)
-        old_dir = rotate._pipeline_tmp_dir
+                 _result_bytes(env, "alfa extraído ç.pdf", "ALFA RESULT", 2),
+                 tool=TabExtrair)
+        extract = _page(win, TabExtrair)
+        old_dir = extract._pipeline_tmp_dir
         shutil.rmtree(old_dir)  # as a temp cleaner would
-        assert _open_tool_on(win, qtbot, TabRotar, env.b) is rotate
+        assert _open_tool_on(win, qtbot, TabExtrair, env.b) is extract
         second = win._viewer
         assert second is not first
 
-        _run(rotate, SPECS["rotate"], env)
+        _run(extract, SPECS["extract"], env)
         qtbot.wait(50)
 
         assert env.errors == []
         temp = second.current_path()
         assert _has_result(win, second) and _label(temp) == "B"
-        new_dir = rotate._pipeline_tmp_dir
+        new_dir = extract._pipeline_tmp_dir
         assert _under(temp, new_dir)
         assert not _same(new_dir, old_dir)
         if os.name == "posix":
@@ -575,7 +576,7 @@ def test_the_page_dir_is_made_in_the_tests_folder(
         env, monkeypatch, qtbot, _page_dirs_in_the_tests_folder):
     """The autouse fixture above, checked: a real first run makes the
     page's dir in the test's own folder, not in the user's TEMP."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     win = _window(monkeypatch, env.tmp)
     try:
         page = _open_in_pipeline(win, qtbot, env, spec)
@@ -667,7 +668,7 @@ def test_a_page_dir_with_no_write_permission_says_so(env, monkeypatch, qtbot):
     """The same with no stand-in for ``mkdtemp``: the page's dir loses its
     write bit, and the user gets ``show_error``'s own answer for a folder
     that refuses a new file, in their language."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     win = _window(monkeypatch, env.tmp)
     try:
         page = _open_in_pipeline(win, qtbot, env, spec)
@@ -746,11 +747,12 @@ def test_a_temp_folder_that_cannot_take_the_pages_dir_again_is_shown(
         win._load_and_track(env.a)
         first = win._viewer
         first_temp = _pending(win, first, env.a,
-                              _result_bytes(env, "alfa rodado ç.pdf", "ALFA RESULT", 2))
-        rotate = _page(win, TabRotar)
-        old_dir = rotate._pipeline_tmp_dir
+                              _result_bytes(env, "alfa extraído ç.pdf", "ALFA RESULT", 2),
+                              tool=TabExtrair)
+        extract = _page(win, TabExtrair)
+        old_dir = extract._pipeline_tmp_dir
         shutil.rmtree(old_dir)
-        assert _open_tool_on(win, qtbot, TabRotar, env.b) is rotate
+        assert _open_tool_on(win, qtbot, TabExtrair, env.b) is extract
         second = win._viewer
         assert second is not first
         gone = tmp_path / "temp apagado ç"
@@ -758,14 +760,14 @@ def test_a_temp_folder_that_cannot_take_the_pages_dir_again_is_shown(
         with monkeypatch.context() as m:
             hooked, shown = _hook(m), _show_error(m)
             m.setattr(tempfile, "tempdir", str(gone))
-            _click_run(rotate, SPECS["rotate"], env, qtbot)
+            _click_run(extract, SPECS["extract"], env, qtbot)
 
         assert hooked == []
-        assert len(shown) == 1 and shown[0][0] is rotate
+        assert len(shown) == 1 and shown[0][0] is extract
         assert isinstance(shown[0][1], FileNotFoundError)
         assert _same(os.path.dirname(shown[0][1].filename), str(gone))
         # No other dir recorded: none was made.
-        assert rotate._pipeline_tmp_dir in (None, old_dir)
+        assert extract._pipeline_tmp_dir in (None, old_dir)
         assert win._viewer is second and _same(second.current_path(), env.b)
         assert not _has_result(win, second)
         assert win._pipeline_state[id(first)]["temp_path"] == first_temp
@@ -785,7 +787,7 @@ def test_a_temp_folder_with_no_write_permission_says_so(
     away: there a folder whose ACL refuses it gives a PermissionError as
     well, which Python 3.14's ``mkdtemp`` raises after trying its
     ``TMP_MAX`` names."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     win = _window(monkeypatch, env.tmp)
     try:
         page = _open_in_pipeline(win, qtbot, env, spec)
@@ -822,7 +824,7 @@ def test_an_error_that_is_not_the_folders_is_not_shown_as_one(env, monkeypatch, 
     ``_make_pipeline_temp`` is a defect, and it goes on to
     ``sys.excepthook``, the unexpected-error box, instead of a message
     that would hide it."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     win = _window(monkeypatch, env.tmp)
     try:
         page = _open_in_pipeline(win, qtbot, env, spec)

@@ -263,7 +263,7 @@ def test_the_answer_of_that_dialog_is_written_with_no_more_questions(
     # The teardown of env fails on an overwrite box or an error.
 
 
-@pytest.mark.parametrize("spec", _params(["rotate", "extract", "split",
+@pytest.mark.parametrize("spec", _params(["extract", "split",
                                           "convert_png", "editor"]))
 def test_the_next_run_keeps_that_answer(env, portal, spec, monkeypatch):
     page = env.make(spec)
@@ -601,7 +601,7 @@ def test_cancel_then_accept_writes_the_pick(env, portal, spec, monkeypatch):
     assert os.listdir(os.path.dirname(src)) == [_SOURCE]
 
 
-@pytest.mark.parametrize("spec", _params(["rotate", "convert_txt", "editor"]))
+@pytest.mark.parametrize("spec", _params(["extract", "convert_txt", "editor"]))
 def test_accepting_the_suggestion_as_is_grants_nothing(env, portal, spec, monkeypatch):
     """Only the fallback dialog answers with the name it was given: the
     portal's answer has an id of its own. This used to pin the opposite, a
@@ -771,7 +771,7 @@ def test_choose_another_folder_is_granted(env, portal, monkeypatch):
 def test_drop_on_the_output_fails_closed(env, portal, monkeypatch):
     """The portal does hand over a dropped file, but nothing here measured
     how a write to it behaves: one dialog is the accepted cost."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     page = env.make(spec)
     _load(page, spec, env.a)
     dropped = portal.share(env.b, "largado.pdf", "dd00dd00")
@@ -785,7 +785,7 @@ def test_drop_on_the_output_fails_closed(env, portal, monkeypatch):
 
 
 def test_clear_revokes_the_grant(env, portal, monkeypatch):
-    page = env.make(SPECS["rotate"])
+    page = env.make(SPECS["extract"])
     pick = portal.path("ef56ab78", "a.pdf")
     _dialogs(monkeypatch, pick)
     page.drop_out.btn.click()
@@ -797,7 +797,7 @@ def test_clear_revokes_the_grant(env, portal, monkeypatch):
 
 def test_below_a_folder_grant_is_real(env, portal, monkeypatch):
     """Measured: Split and Images write for real below a granted folder."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     src = portal.share(env.a, _SOURCE, os.path.join("ab12cd34", "pasta"))
     page = env.make(spec)
     _load(page, spec, src)
@@ -824,7 +824,7 @@ def test_folder_of_a_file_below_a_grant_fails_closed(env, portal, monkeypatch):
 
 @pytest.mark.parametrize("current_uid", [None, _UID + 1],
                          ids=["no_uid_platform", "another_user"])
-@pytest.mark.parametrize("spec", _params(["rotate", "split", "convert_txt",
+@pytest.mark.parametrize("spec", _params(["extract", "split", "convert_txt",
                                           "editor"]))
 def test_outside_the_current_portal_nothing_changes(
         env, portal, spec, current_uid, monkeypatch):
@@ -842,7 +842,7 @@ def test_outside_the_current_portal_nothing_changes(
     assert _written(spec.produced(derived))
 
 
-@pytest.mark.parametrize("spec", _params(["rotate", "split", "convert_txt",
+@pytest.mark.parametrize("spec", _params(["extract", "split", "convert_txt",
                                           "editor"]))
 def test_ordinary_folder_gets_no_dialog(env, portal, spec, monkeypatch):
     page = env.make(spec)
@@ -859,7 +859,7 @@ def test_ordinary_folder_gets_no_dialog(env, portal, spec, monkeypatch):
 def test_pipeline_output_never_opens_the_dialog(env, portal, monkeypatch):
     """Compact mode writes to its own temp file; the doc path the field
     picked up is not used, and stays for when compact mode ends."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     src = portal.share(env.a, _SOURCE)
     page = env.make(spec)
     _load(page, spec, src)

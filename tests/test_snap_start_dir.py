@@ -113,7 +113,7 @@ from app.editor.dialogs import _SignatureDialog
 from app.tools.encrypt import TabEncriptar
 from app.tools.merge import TabJuntar
 from app.tools.ocr import TabOCR
-from app.tools.rotate import TabRotar
+from app.tools.extract import TabExtrair
 from app.tools.split import TabDividir
 from app.tools.watermark import TabMarcaDagua
 from app.utils import pick_pdfs
@@ -126,13 +126,13 @@ def run(label, fn):
     current[0] = label
     fn()
 
-for cls in (TabRotar, TabJuntar, TabMarcaDagua, TabEncriptar, TabOCR):
+for cls in (TabExtrair, TabJuntar, TabMarcaDagua, TabEncriptar, TabOCR):
     page = cls(status)
     run("save:" + cls.__name__, page.drop_out._browse)
     drop_in = getattr(page, "drop_in", None)
     if drop_in is not None:
         run("open:" + cls.__name__, drop_in._browse)
-    if cls is TabRotar:
+    if cls is TabExtrair:
         run("prompt_save_as", lambda: page._prompt_save_as("x.pdf"))
         run("prompt_save_dir", page._prompt_save_dir)
 
@@ -148,9 +148,9 @@ _PROBE = _PROBE_QT + _QTA_GUARD + _PROBE_DIALOGS
 
 
 _EXPECTED_LABELS = {
-    "save:TabRotar", "save:TabJuntar", "save:TabMarcaDagua",
+    "save:TabExtrair", "save:TabJuntar", "save:TabMarcaDagua",
     "save:TabEncriptar", "save:TabOCR", "save:TabDividir",
-    "open:TabRotar", "open:TabMarcaDagua", "open:TabEncriptar", "open:TabOCR",
+    "open:TabExtrair", "open:TabMarcaDagua", "open:TabEncriptar", "open:TabOCR",
     "prompt_save_as", "prompt_save_dir", "pick_pdfs", "signature",
 }
 
@@ -205,8 +205,8 @@ def test_every_dialog_starts_in_the_real_home_inside_the_snap(tmp_path) -> None:
         assert os.path.isabs(directory), (label, directory)
         assert not directory.startswith(str(snap)), (label, directory)
         assert not directory.startswith(str(sandbox)), (label, directory)
-    assert seen["save:TabRotar"] == str(real_home / "rotated.pdf")
-    assert seen["open:TabRotar"] == str(real_home)
+    assert seen["save:TabExtrair"] == str(real_home / "extracted.pdf")
+    assert seen["open:TabExtrair"] == str(real_home)
     assert seen["save:TabDividir"] == str(real_home)
     assert seen["signature"] == str(real_home)
 
@@ -220,13 +220,13 @@ def test_outside_the_snap_every_dialog_gets_what_it_always_got(tmp_path) -> None
     assert set(seen) == _EXPECTED_LABELS
     desktop = str(sandbox / "Desktop")
     assert seen == {
-        "save:TabRotar": "rotated.pdf",
+        "save:TabExtrair": "extracted.pdf",
         "save:TabJuntar": "merged.pdf",
         "save:TabMarcaDagua": "watermarked.pdf",
         "save:TabEncriptar": "result.pdf",
         "save:TabOCR": "ocr_output.pdf",
         "save:TabDividir": "",
-        "open:TabRotar": desktop,
+        "open:TabExtrair": desktop,
         "open:TabMarcaDagua": desktop,
         "open:TabEncriptar": desktop,
         "open:TabOCR": desktop,
@@ -249,8 +249,8 @@ def test_snap_without_a_usable_real_home_falls_back(tmp_path) -> None:
         cwd,
     )
 
-    assert seen["save:TabRotar"] == "rotated.pdf"
-    assert seen["open:TabRotar"] == str(sandbox / "Desktop")
+    assert seen["save:TabExtrair"] == "extracted.pdf"
+    assert seen["open:TabExtrair"] == str(sandbox / "Desktop")
 
 
 # ── the probe never installs qtawesome's fonts for the real user ──
