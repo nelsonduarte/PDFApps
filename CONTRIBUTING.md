@@ -246,7 +246,7 @@ Schema:
 | `dark_mode` | bool | `true` | Theme preference |
 | `recent_files` | list[str] | `[]` | Paths to recently opened PDFs (max controlled by `max_recent_files`) |
 | `max_recent_files` | int | `10` | Cap on the recent files list (clamped 1-50) |
-| `tool_usage` | dict[str, int] | `{}` | Per-tool invocation counter (for surface ordering) |
+| `tool_usage` | dict[str, int] | (absent) | Legacy: the per-tool use counter behind the old "Frequent" sidebar section. No longer read or written; configs that have it keep it untouched |
 
 Example:
 
@@ -255,8 +255,7 @@ Example:
   "language": "pt",
   "dark_mode": true,
   "recent_files": ["C:/path/to/file1.pdf", "C:/path/to/file2.pdf"],
-  "max_recent_files": 10,
-  "tool_usage": {"compress": 12, "merge": 5}
+  "max_recent_files": 10
 }
 ```
 

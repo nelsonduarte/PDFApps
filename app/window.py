@@ -2,8 +2,9 @@
 
 import contextlib
 import os
+from dataclasses import dataclass
 
-from PySide6.QtCore import Qt, QSize, QTimer
+from PySide6.QtCore import QEvent, QItemSelectionModel, Qt, QSize, QTimer
 from PySide6.QtGui import QIcon
 from shiboken6 import isValid
 from PySide6.QtWidgets import (
@@ -21,6 +22,7 @@ from app._subprocess_env import is_bootloader_var
 from app.constants import ACCENT, TEXT_PRI, TEXT_SEC, _LQ, DESKTOP, BORDER
 from app.constants import TOOL_PANEL_MIN_WIDTH
 from app.i18n import t, set_language, get_language, add_recent_file
+from app.pdf_io import remove_pipeline_result
 from app.styles import STYLE, STYLE_LIGHT
 from app.utils import ask_save_path, resource_path, show_error, _make_palette
 from app.widgets import DropFileEdit
@@ -47,6 +49,19 @@ from app.tools.nup import TabNUp
 # Stamp of a result whose file is gone (MainWindow._work_at_risk). Not None:
 # None is a result whose stat failed otherwise, which may still be there.
 _RESULT_GONE = "gone"
+
+
+@dataclass(frozen=True)
+class DocumentRef:
+    """The active tab's document, as ``MainWindow._active_document`` reads
+    it: the tab's viewer, the file it shows (the original or the working
+    copy), the original and the viewer's password (the spelling that
+    opened it). No page count: the viewer's is MuPDF's, and a tool counts
+    the pages of the reader it writes from (see ``TabRotar._run``)."""
+    viewer: object
+    path: str
+    original: str
+    password: str
 
 # Grouped sidebar tools — order here = stack index order.
 _NAV_GROUPS = [
@@ -359,35 +374,6 @@ class MainWindow(QMainWindow):
         self.nav.setSpacing(0)
         self.nav.setIconSize(QSize(18, 18))
 
-        # Load tool usage counts for "Frequent" section
-        self._tool_usage = {}
-        try:
-            from app.i18n import _CONFIG_PATH
-            import json
-            with open(_CONFIG_PATH, "r", encoding="utf-8") as _cf:
-                self._tool_usage = json.load(_cf).get("tool_usage", {})
-        except Exception:
-            pass
-        # Add top 3 frequent tools (if any usage data)
-        sorted_usage = sorted(self._tool_usage.items(), key=lambda x: x[1], reverse=True)
-        freq_tools = [(k, v) for k, v in sorted_usage if v >= 2][:3]
-        if freq_tools:
-            hdr = QListWidgetItem(t("nav.group.frequent").upper())
-            hdr.setFlags(Qt.ItemFlag.NoItemFlags)
-            hdr.setData(Qt.ItemDataRole.UserRole, -1)
-            hdr.setForeground(QColor(ACCENT))
-            from PySide6.QtGui import QFont as _QF
-            f = _QF(); f.setPointSize(9); f.setBold(True); f.setLetterSpacing(_QF.SpacingType.AbsoluteSpacing, 1.5)
-            hdr.setFont(f); hdr.setSizeHint(QSize(0, 26))
-            self.nav.addItem(hdr)
-            for nav_key, _count in freq_tools:
-                for idx, (key, icon_name, _) in enumerate(_NAV_KEYS):
-                    if key == nav_key:
-                        item = QListWidgetItem(qta.icon(icon_name, color=ACCENT), t(key))
-                        item.setData(Qt.ItemDataRole.UserRole, idx)
-                        self.nav.addItem(item)
-                        break
-
         tool_idx = 0
         for group_key, tools in _NAV_GROUPS:
             # Separator line between groups (skip before first group)
@@ -517,6 +503,13 @@ class MainWindow(QMainWindow):
 
         self._current_tool = -1
         self.nav.itemClicked.connect(self._on_nav_clicked)
+        # A click moves the sidebar's current row on the press, before
+        # itemClicked: the row it was on and the list's scroll are kept
+        # here (eventFilter), as (row, scroll), for a tool that may not
+        # open to put them back.
+        self._nav_before_click = None
+        self._nav_viewport = self.nav.viewport()
+        self._nav_viewport.installEventFilter(self)
         # Only a tool's document field loads the viewer (see DropFileEdit).
         # Connected after the pages are built, so the tool's own slot runs
         # first: Qt calls a signal's slots in the order they were connected.
@@ -532,7 +525,16 @@ class MainWindow(QMainWindow):
             if isinstance(w, BasePage):
                 w.pipeline_done.connect(self._on_pipeline_done)
                 w.pipeline_save_requested.connect(self._try_save_pipeline)
-        # Per-viewer pipeline state: {viewer_id: {original_path, temp_path}}
+            # Only Rotate reads the document from the window, at each click,
+            # and hands its result back with the tab that asked.
+            bind = getattr(w, "bind_document_source", None)
+            if callable(bind):
+                bind(self._active_document)
+            rotation_done = getattr(w, "rotation_done", None)
+            if rotation_done is not None:
+                rotation_done.connect(self._on_rotation_done)
+        # Per-viewer pipeline state: {viewer_id: {original_path, temp_path,
+        # tools}}; "tools" is optional (see _pipeline_entry).
         self._pipeline_state: dict[int, dict] = {}
         # Set by _confirm_update_restart: the work the user agreed to lose.
         self._update_agreed_loss = None
@@ -711,6 +713,8 @@ class MainWindow(QMainWindow):
     def _open_tool_by_name(self, tool_name: str):
         for i, (name, _, _) in enumerate(NAV_ITEMS):
             if name == tool_name:
+                if not self._may_open_tool(i):
+                    return
                 # Find the nav row with matching tool index
                 for r in range(self.nav.count()):
                     if self.nav.item(r).data(Qt.ItemDataRole.UserRole) == i:
@@ -725,15 +729,6 @@ class MainWindow(QMainWindow):
                 return
 
     def _try_auto_load(self, index: int):
-        # Track tool usage for "Frequent" section
-        nav_key = _NAV_KEYS[index][0]
-        self._tool_usage[nav_key] = self._tool_usage.get(nav_key, 0) + 1
-        with contextlib.suppress(Exception):
-            # Serialized via _update_config — tab switches happen often
-            # enough to collide with theme/recent writes mid-session.
-            from app.i18n import _update_config
-            usage = dict(self._tool_usage)
-            _update_config(lambda cfg: cfg.__setitem__("tool_usage", usage))
         widget = self.stack.widget(index)
         path = self._viewer.current_path()
         if path:
@@ -782,9 +777,25 @@ class MainWindow(QMainWindow):
         for r in range(self.nav.count()):
             it = self.nav.item(r)
             if it.data(Qt.ItemDataRole.UserRole) == tool_idx:
+                # Asked before the current row moves: setCurrentRow scrolls
+                # the list to the row, and a refusal after it would leave
+                # the list scrolled there.
+                if tool_idx != self._current_tool and not self._may_open_tool(tool_idx):
+                    return
                 self.nav.setCurrentRow(r)
                 self._on_nav_clicked(it)
                 return
+
+    def eventFilter(self, watched, event):
+        # A double click whose first press was on another row (or none)
+        # is turned by the view into a press, which moves the current row
+        # as any press does, and its release is a click.
+        if (watched is self._nav_viewport
+                and event.type() in (QEvent.Type.MouseButtonPress,
+                                     QEvent.Type.MouseButtonDblClick)):
+            self._nav_before_click = (self.nav.currentRow(),
+                                      self.nav.verticalScrollBar().value())
+        return super().eventFilter(watched, event)
 
     def _filter_nav(self, text: str):
         """Show/hide nav items based on search text."""
@@ -812,11 +823,80 @@ class MainWindow(QMainWindow):
                         has_visible = True; break
                 it.setHidden(not has_visible)
 
+    def _active_document(self):
+        """The active tab's document as a ``DocumentRef``, or None when the
+        tab shows none. Read anew at each call: the tab, its document and
+        its working copy all change under an open tool. A path alone is
+        not a document: a load that fails after closing the previous one
+        leaves the old path with no document."""
+        viewer = self._viewer
+        path = viewer.current_path()
+        doc = getattr(viewer, "_pymupdf_doc", None)
+        if not path or doc is None:
+            return None
+        ps = self._pipeline_state.get(id(viewer))
+        original = (ps.get("original_path") if ps and ps.get("temp_path")
+                    else "") or path
+        return DocumentRef(viewer=viewer, path=path, original=original,
+                           password=getattr(viewer, "_pdf_password", "") or "")
+
+    def _may_open_tool(self, row: int) -> bool:
+        """Whether the tool at ``row`` may open now. A page that works only
+        on the open document (``requires_document``) does not open without
+        one in the active tab, and says why."""
+        page = self.stack.widget(row)
+        if getattr(page, "requires_document", False) and self._active_document() is None:
+            QMessageBox.warning(self, t("msg.warning"), t("msg.open_pdf_first"))
+            return False
+        return True
+
+    def _restore_nav_selection(self, row_before: int,
+                               scroll_before: int | None = None) -> None:
+        """Put the sidebar back as it was before a click moved it to a tool
+        that did not open: the open tool's row current and selected, or,
+        with no tool open, nothing selected and the current row back on
+        ``row_before``; the list's scroll back on ``scroll_before``, when
+        given."""
+        # setCurrentRow scrolls to the row it is given, which may be out of
+        # view; the press of the click it undoes did not scroll the list,
+        # so neither does this.
+        auto_scroll = self.nav.hasAutoScroll()
+        self.nav.setAutoScroll(False)
+        try:
+            if self._current_tool >= 0:
+                for r in range(self.nav.count()):
+                    if (self.nav.item(r).data(Qt.ItemDataRole.UserRole)
+                            == self._current_tool):
+                        self.nav.setCurrentRow(r)
+                        return
+            self.nav.clearSelection()
+            self.nav.setCurrentRow(row_before,
+                                   QItemSelectionModel.SelectionFlag.NoUpdate)
+        finally:
+            self.nav.setAutoScroll(auto_scroll)
+            # The press also started the view's delayed auto scroll, which
+            # fires a little after the double-click interval. The warning
+            # box runs its own event loop: left open that long, it has let
+            # that scroll bring a pressed row only partly in view fully in.
+            if scroll_before is not None:
+                self.nav.verticalScrollBar().setValue(scroll_before)
+
     def _on_nav_clicked(self, item):
+        # The row and scroll the press (eventFilter) found; a call with no
+        # press before it has moved nothing (_activate_tool asks
+        # _may_open_tool before it moves the row).
+        before = self._nav_before_click
+        self._nav_before_click = None
+        row_before, scroll_before = before or (self.nav.currentRow(), None)
         row = item.data(Qt.ItemDataRole.UserRole)
         if row is None or row < 0:
             self.nav.clearSelection()
             return  # clicked a section header
+        # Before any change of state: a tool that may not open leaves the
+        # window as it was. Closing the open tool is always allowed.
+        if row != self._current_tool and not self._may_open_tool(row):
+            self._restore_nav_selection(row_before, scroll_before)
+            return
         edit_idx = self._edit_tool_idx()
         if row == self._current_tool:
             self.nav.clearSelection()
@@ -921,8 +1001,8 @@ class MainWindow(QMainWindow):
     def _clear_recent(self):
         # Route through _update_config so the read-modify-write cycle is
         # serialized with other config writes (theme toggle, recent
-        # files, tool_usage) — otherwise a concurrent writer can race
-        # and resurrect the cleared list.
+        # files) — otherwise a concurrent writer can race and resurrect
+        # the cleared list.
         from app.i18n import _update_config
         try:
             _update_config(lambda cfg: cfg.__setitem__("recent_files", []))
@@ -1165,24 +1245,67 @@ class MainWindow(QMainWindow):
                 w._run()
 
     # ── Pipeline ─────────────────────────────────────────────────────────
-    def _on_pipeline_done(self, temp_path: str):
-        """A tool finished in pipeline mode — reload result in viewer."""
-        viewer = self._viewer
-        vid = id(viewer)
-        ps = self._pipeline_state.get(vid)
+    def _pipeline_entry(self, viewer, tool: str) -> dict:
+        """``viewer``'s pipeline state, made on its first result, with
+        ``tool`` added to the tools that made the chain: "rotate" for
+        Rotate, "other" for the rest. A state written by hand may lack
+        ``tools``: read it with ``.get("tools", set())``."""
+        ps = self._pipeline_state.get(id(viewer))
         if ps is None:
             ps = {"original_path": viewer.current_path(), "temp_path": None}
-            self._pipeline_state[vid] = ps
-        ps["temp_path"] = temp_path
+            self._pipeline_state[id(viewer)] = ps
+        ps.setdefault("tools", set()).add(tool)
+        return ps
+
+    def _show_pipeline_result(self, viewer, path: str, message: str) -> None:
+        """Show a pipeline result in ``viewer``'s tab, marked unsaved. The
+        tab is the viewer's own, found with ``indexOf``: not the current
+        one, which may be another by the time the result arrives."""
+        ps = self._pipeline_state[id(viewer)]
+        ps["temp_path"] = path
         # Reload the viewer with the pipeline result. track=False keeps the
         # temporary pipeline file out of the recent-files list (it would
         # otherwise show up until the lexists filter self-heals it).
-        viewer.load(temp_path, track=False)
+        viewer.load(path, track=False)
         # Mark tab as dirty
-        idx = self._viewer_stack.currentIndex()
+        idx = self._viewer_stack.indexOf(viewer)
         orig_name = os.path.basename(ps["original_path"])
         self._tab_bar.setTabText(idx, f"● {orig_name}")
-        self._sb.showMessage(t("pipeline.applied"))
+        self._sb.showMessage(message)
+
+    def _on_rotation_done(self, result) -> None:
+        """Rotate made a new working copy for ``result.viewer``'s tab. A
+        tab closed since the click gets nothing, and the copy is deleted:
+        nothing else would (the window's close deletes the temp folders
+        only when a tab still has a result), and made from an encrypted
+        PDF it is a decrypted copy."""
+        viewer = result.viewer
+        if not any(v is viewer for v in self._viewers) or not isValid(viewer):
+            self._discard_rotation_result(result.path)
+            return
+        self._pipeline_entry(viewer, "rotate")
+        self._show_pipeline_result(viewer, result.path, t("pipeline.applied"))
+
+    def _discard_rotation_result(self, path: str) -> None:
+        """Delete a result no tab will show, with the folder its click made
+        (``remove_pipeline_result``): only inside the tool pages' pipeline
+        temp folders, and never a folder a tab still shows a file from."""
+        from app.base import BasePage
+        pages = (self.stack.widget(i) for i in range(self.stack.count()))
+        dirs = [p._pipeline_tmp_dir for p in pages if isinstance(p, BasePage)]
+        keep = [v.current_path() for v in self._viewers if isValid(v)]
+        for ps in self._pipeline_state.values():
+            keep += [ps.get("temp_path"), ps.get("original_path")]
+        if not remove_pipeline_result(path, dirs, keep):
+            import logging as _logging
+            _logging.getLogger("pdfapps").info(
+                "Rotate result for a closed tab left in place: %s", path)
+
+    def _on_pipeline_done(self, temp_path: str):
+        """A tool finished in pipeline mode — reload result in viewer."""
+        viewer = self._viewer
+        self._pipeline_entry(viewer, "other")
+        self._show_pipeline_result(viewer, temp_path, t("pipeline.applied"))
         # Re-auto-load the current tool so it picks up the new file
         if self._current_tool >= 0:
             w = self.stack.widget(self._current_tool)
@@ -1696,8 +1819,7 @@ class MainWindow(QMainWindow):
         self._dark_mode = not self._dark_mode
         self._apply_theme()
         # Save preference — routed through _update_config so a theme
-        # toggle racing a recent-file write or tab-switch tool_usage
-        # update can't lose either mutation.
+        # toggle racing a recent-file write can't lose either mutation.
         from app.i18n import _update_config
         dark = self._dark_mode
         try:

@@ -22,7 +22,8 @@ import tempfile
 from typing import Callable, Iterable, TypeGuard
 
 __all__ = ["atomic_pdf_write", "check_not_same_path", "is_file_in_use_error",
-           "is_same_file", "is_unwritable_folder_error", "resolves_to_any"]
+           "is_same_file", "is_unwritable_folder_error",
+           "remove_pipeline_result", "resolves_to_any"]
 
 
 def _same_by_path(a: str, b: str) -> bool:
@@ -236,3 +237,64 @@ def atomic_pdf_write(writer, dst: str, *,
             if os.path.exists(tmp):
                 os.unlink(tmp)
         raise
+
+
+def _without_long_prefix(key: str) -> str:
+    r"""``key``, a path already through ``normcase``, without Windows'
+    long-path prefix: ``\\?\c:\x`` is ``c:\x``, ``\\?\unc\host\share\x``
+    is ``\\host\share\x``. Text only, for comparing: ``realpath`` keeps
+    the prefix on a path given with it (a tab opened by such a path
+    shows it that way), and the same file named both ways then compares
+    unequal."""
+    if key.startswith("\\\\?\\unc\\"):
+        return "\\\\" + key[8:]
+    if key.startswith("\\\\?\\"):
+        return key[4:]
+    return key
+
+
+def _path_key(path: str) -> str:
+    return _without_long_prefix(os.path.normcase(os.path.realpath(path)))
+
+
+def remove_pipeline_result(path: str,
+                           pipeline_dirs: "Iterable[str | None]",
+                           keep: "Iterable[str | None]" = ()) -> bool:
+    r"""Delete a pipeline result no tab will show, and the folder of its own
+    it sits in. True once both are gone; False, with nothing deleted, when
+    that folder is not one to delete. A delete refused half way (a file
+    in use) also gives False, and what went before it stays gone.
+
+    ``BasePage._make_pipeline_temp`` makes each result a folder directly
+    inside the page's pipeline temp folder. Only such a folder goes: its
+    resolved path (``realpath``, so a link or a ``..`` is followed first)
+    is a direct child of one of ``pipeline_dirs``, also resolved; none of
+    ``keep`` (the files the tabs still show) resolves into it; and it
+    holds nothing but the result. A path anywhere else, a pipeline folder
+    itself and a folder deeper down are left alone. On Windows the paths
+    compare without the long-path prefix (``\\?\``, ``\\?\UNC\``).
+    """
+    name = os.path.basename(path or "")
+    if not name:
+        return False
+    try:
+        folder = os.path.realpath(os.path.dirname(os.path.abspath(path)))
+        roots = {_path_key(d) for d in pipeline_dirs if d}
+        kept = [_path_key(k) for k in keep if k]
+        entries = os.listdir(folder)
+    except (OSError, ValueError):
+        return False
+    key = _without_long_prefix(os.path.normcase(folder))
+    if key in roots or os.path.dirname(key) not in roots:
+        return False
+    if any(k == key or k.startswith(key + os.sep) for k in kept):
+        return False
+    if any(os.path.normcase(e) != os.path.normcase(name) for e in entries):
+        return False
+    try:
+        for entry in entries:
+            os.remove(os.path.join(folder, entry))
+        os.rmdir(folder)
+    except OSError:
+        return False
+    return True

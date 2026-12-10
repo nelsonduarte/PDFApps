@@ -258,7 +258,7 @@ def test_answer_naming_a_leftover_in_the_input_doc_writes_nothing(
     assert getattr(page, spec.out_attr)._chosen_path == ""
 
 
-@pytest.mark.parametrize("spec", _params(["rotate", "convert_txt", "editor"]))
+@pytest.mark.parametrize("spec", _params(["extract", "convert_txt", "editor"]))
 def test_field_button_refuses_a_leftover_beside_the_input(env, portal, spec, monkeypatch):
     """The field does not know the input and the name is listed. Accepted, it
     would count as granted and every later run would write to the leftover."""
@@ -277,7 +277,7 @@ def test_field_button_refuses_a_leftover_beside_the_input(env, portal, spec, mon
 
 
 def test_answer_naming_a_leftover_in_another_doc_writes_nothing(env, portal, monkeypatch):
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     src = portal.share(env.a, _SOURCE)
     other = portal.share(env.b, "b.pdf", "cd34cd34")
     leftover = portal.path("cd34cd34", "x.pdf")
@@ -297,7 +297,7 @@ def test_answer_naming_a_leftover_in_another_doc_writes_nothing(env, portal, mon
 
 
 def test_refused_answer_leaves_an_empty_field_empty(env, portal, monkeypatch):
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     src = portal.share(env.a, _SOURCE)
     page = env.make(spec)
     _load(page, spec, src)
@@ -310,7 +310,7 @@ def test_refused_answer_leaves_an_empty_field_empty(env, portal, monkeypatch):
     _assert_refused(env, page, spec, src)
 
 
-@pytest.mark.parametrize("spec", _params(["rotate", "convert_txt", "editor"]))
+@pytest.mark.parametrize("spec", _params(["extract", "convert_txt", "editor"]))
 def test_field_button_refuses_it_too(env, portal, spec, monkeypatch):
     """The field does not know the input: the doc's listing decides."""
     src = portal.share(env.a, _SOURCE)
@@ -494,7 +494,7 @@ def test_folder_grant_in_the_inputs_own_id_is_written(env, portal, monkeypatch):
 def test_saving_again_over_a_previous_real_file_is_written(env, portal, monkeypatch):
     """The portal hands the same id back for the same file: measured with
     /doc/c762858/reg.pdf."""
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     src = portal.share(env.a, _SOURCE)
     previous = portal.share(env.b, "reg.pdf", "c762858")
     page = env.make(spec)
@@ -602,7 +602,7 @@ def test_pipeline_suggestion_avoids_a_leftover(env, portal, monkeypatch, qtbot):
 
 
 def test_an_existing_file_outside_the_portal_is_still_suggested(env, monkeypatch):
-    spec = SPECS["rotate"]
+    spec = SPECS["extract"]
     page = env.make(spec)
     _load(page, spec, env.a)
     derived = spec.out(env.a)

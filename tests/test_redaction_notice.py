@@ -141,16 +141,18 @@ def test_fresh_install_never_shows_it_even_after_tools_and_restarts(cfg,
     assert not cfg.exists()
     assert rn.decide_at_startup() is False
     assert _read(cfg) == {rn.CONFIG_KEY: rn.NOT_NEEDED}
-    # What the window writes in that first run: the Editor's use count
-    # when it opens, a recent file, the layout when the window closes.
-    i18n._update_config(lambda c: c.__setitem__("tool_usage", {"nav.edit": 1}))
+    # What the window writes in that first run: a recent file, the theme
+    # when the user switches it, the layout when the window closes.
     i18n.add_recent_file(str(cfg.parent / "a.pdf"))
-    i18n._update_config(lambda c: c.__setitem__("splitter_sizes", [1, 2]))
+    i18n._update_config(lambda c: c.__setitem__("dark_mode", False))
+    i18n._update_config(lambda c: c.update(splitter_sizes=[1, 2],
+                                           sidebar_mode="full"))
     for _ in range(3):
         assert rn.decide_at_startup() is False
     saved = _read(cfg)
     assert saved[rn.CONFIG_KEY] == rn.NOT_NEEDED
-    assert saved["tool_usage"] == {"nav.edit": 1}
+    assert (saved["dark_mode"], saved["splitter_sizes"],
+            saved["sidebar_mode"]) == (False, [1, 2], "full")
 
 
 def test_update_from_1152_shows_it_until_closed_and_keeps_the_settings(
@@ -750,12 +752,15 @@ def test_main_fresh_install_with_a_file_never_shows_it(run_main, cfg, pdf,
         qtbot.wait(200)
         assert _notices(win) == []
         win._activate_tool(editor)
+        assert win._current_tool == editor
+        assert _notices(win) == []
         win.close()
 
     assert run_main([str(pdf)], first_run) == 0
     saved = _read(cfg)
     assert saved[rn.CONFIG_KEY] == rn.NOT_NEEDED
-    assert saved["tool_usage"] == {"nav.edit": 1}
+    # The window stopped counting tool use with the Frequent section.
+    assert "tool_usage" not in saved
     assert os.path.normpath(str(pdf)) in saved["recent_files"]
 
     def second_run(win):
