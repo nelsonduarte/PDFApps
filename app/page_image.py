@@ -38,16 +38,18 @@ if TYPE_CHECKING:
 
 
 def render_page_image(page: pymupdf.Page, zoom: float, dpr: float, *,
-                      invert: bool = False) -> QImage:
+                      invert: bool = False, annots: bool = False) -> QImage:
     """Render ``page`` at ``zoom * dpr`` real pixels, tagged with ``dpr``.
 
     The returned image owns its pixels, so it stays valid after the
     page's ``Document`` is closed. ``invert`` is the viewer's night mode.
+    ``annots`` renders the page's annotations too (the viewer draws its
+    own note icons instead).
     """
     import pymupdf  # local: keeps the import off the UI start-up path
 
     rz = zoom * dpr
-    pix = page.get_pixmap(matrix=pymupdf.Matrix(rz, rz), annots=False)
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(rz, rz), annots=annots)
     if invert:
         pix.invert_irect()
     img = QImage()

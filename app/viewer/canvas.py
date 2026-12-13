@@ -15,6 +15,7 @@ import qtawesome as qta
 from app.constants import BG_INNER, TEXT_SEC, _LN
 from app.i18n import t
 from app.page_image import render_page_image
+from app.text_watermark_core import paint_watermark
 
 _PAGE_GAP       = 4    # px between pages
 _BUFFER_PGS     = 2    # extra pages to pre-render outside the visible area
@@ -87,6 +88,11 @@ class _PageEntry:
 
 class _SelectCanvas(QWidget):
     """Continuous scroll of all pages with lazy background rendering."""
+
+    # Text watermark preview, drawn over every page and never written to
+    # the PDF. One for all viewers (class attribute): only the text
+    # watermark tool sets it, through MainWindow._sync_watermark_preview.
+    watermark = None   # WatermarkSpec | None
 
     zoom_changed = Signal(int)   # current zoom percentage
     text_copied  = Signal(str)   # copied text (empty = no text layer)
@@ -507,6 +513,15 @@ class _SelectCanvas(QWidget):
             e = self._entries[i]
             if e.pixmap:
                 p.drawPixmap(0, e.y_off, e.pixmap)
+                if _SelectCanvas.watermark is not None:
+                    # Same drawing as the export, in PDF points.
+                    p.save()
+                    p.setClipRect(0, e.y_off, e.w, e.h)
+                    p.translate(0, e.y_off)
+                    p.scale(self._zoom, self._zoom)
+                    paint_watermark(p, e.w / self._zoom, e.h / self._zoom,
+                                    _SelectCanvas.watermark)
+                    p.restore()
             else:
                 p.fillRect(0, e.y_off, e.w, e.h, QColor("#252F45"))
                 p.setPen(QColor(TEXT_SEC))
