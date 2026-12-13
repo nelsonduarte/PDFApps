@@ -2,7 +2,7 @@ name: pdfapps
 title: PDFApps
 base: core22
 version: '1.15.3'
-summary: Free, offline PDF editor with 15 tools. Your files stay on your computer.
+summary: Free, offline PDF editor with 16 tools. Your files stay on your computer.
 description: |
   PDFApps is a free, open source PDF editor that works entirely on your
   computer. There are no subscriptions, no accounts and no cloud uploads,

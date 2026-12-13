@@ -35,6 +35,8 @@ from app.tools.reorder import TabReordenar
 from app.tools.compress import TabComprimir
 from app.tools.encrypt import TabEncriptar
 from app.tools.watermark import TabMarcaDagua
+from app.tools.text_watermark import TabTextWatermark
+from app.viewer.canvas import _SelectCanvas
 from app.tools.ocr import TabOCR
 from app.tools.convert import TabConverter
 from app.editor.tab import TabEditar
@@ -65,6 +67,7 @@ _NAV_GROUPS = [
     ("nav.group.security", [
         ("nav.encrypt",       "fa5s.lock",               TabEncriptar),
         ("nav.watermark",     "fa5s.stamp",              TabMarcaDagua),
+        ("nav.text_watermark", "fa5s.tint",              TabTextWatermark),
     ]),
     ("nav.group.convert", [
         ("nav.ocr",           "fa5s.eye",                TabOCR),
@@ -532,6 +535,8 @@ class MainWindow(QMainWindow):
             if isinstance(w, BasePage):
                 w.pipeline_done.connect(self._on_pipeline_done)
                 w.pipeline_save_requested.connect(self._try_save_pipeline)
+            if isinstance(w, TabTextWatermark):
+                w.spec_changed.connect(self._sync_watermark_preview)
         # Per-viewer pipeline state: {viewer_id: {original_path, temp_path}}
         self._pipeline_state: dict[int, dict] = {}
         # Set by _confirm_update_restart: the work the user agreed to lose.
@@ -555,11 +560,11 @@ class MainWindow(QMainWindow):
         for sc in (sc_close, sc_save, sc_pgup, sc_pgdn):
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         # Quick tool shortcuts: Ctrl+1..9 for tools 1-9,
-        # Ctrl+Shift+1..6 for tools 10-15. Tools beyond idx=14 have no
+        # Ctrl+Shift+1..9 for tools 10-18. Tools beyond idx=17 have no
         # dedicated shortcut — guard against silent overflow.
-        assert len(NAV_ITEMS) <= 15, (
-            f"Only 15 tool shortcuts are defined (Ctrl+1..9, "
-            f"Ctrl+Shift+1..6) but NAV_ITEMS has {len(NAV_ITEMS)}.")
+        assert len(NAV_ITEMS) <= 18, (
+            f"Only 18 tool shortcuts are defined (Ctrl+1..9, "
+            f"Ctrl+Shift+1..9) but NAV_ITEMS has {len(NAV_ITEMS)}.")
         for idx in range(len(NAV_ITEMS)):
             if idx < 9:
                 QShortcut(QKeySequence(f"Ctrl+{idx+1}"), self,
@@ -722,6 +727,7 @@ class MainWindow(QMainWindow):
                 self._tab_container.setVisible(False)
                 self._breadcrumb.setText(f"{t('workspace.title')}  ›  {name}")
                 self._try_auto_load(i)
+                self._sync_watermark_preview()
                 return
 
     def _try_auto_load(self, index: int):
@@ -867,6 +873,14 @@ class MainWindow(QMainWindow):
                 self._splitter.setSizes([total - tool_w, tool_w])
             self._breadcrumb.setText(f"{t('workspace.title')}  ›  {NAV_ITEMS[row][0]}")
             self._try_auto_load(row)
+        self._sync_watermark_preview()
+
+    def _sync_watermark_preview(self):
+        """The viewers draw the text watermark while its tool is open, and
+        only then."""
+        w = self.stack.widget(self._current_tool) if self._current_tool >= 0 else None
+        _SelectCanvas.watermark = w.spec() if isinstance(w, TabTextWatermark) else None
+        self._viewer._canvas.update()
 
     def _open_pdf(self):
         from PySide6.QtWidgets import QFileDialog

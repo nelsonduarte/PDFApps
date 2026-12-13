@@ -34,7 +34,7 @@ Most PDF tools are either paid, browser-based, or require uploading your files t
 
 - **100% offline** — your files never leave your computer
 - **No subscriptions** — free and open source, forever
-- **All-in-one** — 15 tools: split, merge, compress, encrypt, OCR, convert, edit, page numbers, N-up and more
+- **All-in-one** — 16 tools: split, merge, compress, encrypt, OCR, convert, edit, page numbers, N-up and more
 - **Cross-platform** — works on Windows, macOS and Linux
 - **Fast** — lazy rendering opens large PDFs instantly
 - **Multi-language** — 8 interface languages (EN, PT, ES, FR, DE, ZH, IT, NL)
@@ -53,6 +53,7 @@ Most PDF tools are either paid, browser-based, or require uploading your files t
 | **Compress**      | Reduce file size with three compression levels (extreme / recommended / low)                                                                         |
 | **Encrypt**       | Protect the PDF with a password or remove existing protection                                                                                        |
 | **Watermark**     | Overlay a watermark/stamp PDF on pages with opacity and position control                                                                             |
+| **Text watermark** | Repeat a text diagonally across every page (font, color, opacity), preview it live, export a flattened copy the watermark cannot be removed from     |
 | **OCR**           | Recognise text in scanned PDFs with Tesseract, in any language installed for it (the Snap includes a few common ones)                                |
 | **Convert**       | Export PDF to DOCX, PPTX, XLSX, HTML, EPUB, TXT, PNG or JPG (with DPI control)                                                                       |
 | **Page numbers**  | Add page numbering (header/footer) with format, position and font control                                                                            |
