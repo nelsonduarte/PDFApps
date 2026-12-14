@@ -2344,12 +2344,12 @@ def test_toast_with_the_warning_is_whole(lang, width, dark, toast_page):
 @pytest.mark.parametrize("width", [TOOL_PANEL_MIN_WIDTH, 600])
 @pytest.mark.parametrize("lang", LANGUAGES)
 def test_toast_with_a_long_path_is_whole(lang, width, toast_page):
-    """Rotate puts the path in its message: one word for Qt, 500 px wide."""
+    """Reorder puts the path in its message: one word for Qt, 500 px wide."""
     from app.i18n import t
     from app.styles import STYLE
 
     page, path, app = toast_page(lang, width, STYLE)
-    message = t("tool.rotate.done", path=_LONG_PATH)
+    message = t("tool.reorder.done", path=_LONG_PATH)
     page._show_toast(message, path, with_save=True)
     _assert_toast_is_whole(page, app, message, width)
 

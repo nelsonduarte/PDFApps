@@ -1202,7 +1202,7 @@ class TabMyTool(BasePage):
 |---|-------|------|---------|-------------|
 | 1 | `TabDividir` | `split.py` | pypdf | Split by page ranges. Table widget for defining ranges + output names. |
 | 2 | `TabJuntar` | `merge.py` | pypdf | Merge multiple PDFs. Drag-reorder list + move up/down buttons. |
-| 3 | `TabRotar` | `rotate.py` | pypdf | Rotate pages. Page range input + angle combo (90°/180°/270°). |
+| 3 | `TabRotar` | `rotate.py` | pypdf | Rotate pages of the PDF open in the active tab. Page range input + angle combo (90° to the right / 180° / 90° to the left). Rotate button, no toast. |
 | 4 | `TabExtrair` | `extract.py` | pypdf | Extract page subsets. Page range input. |
 | 5 | `TabReordenar` | `reorder.py` | pypdf | Drag-reorder pages. Visual page list with up/down/delete/reset. |
 | 6 | `TabComprimir` | `compress.py` | gs/PyMuPDF/pikepdf | 3-pass compression. Level combo (Extreme/Recommended/Low). Shows before/after sizes. |

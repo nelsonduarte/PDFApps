@@ -65,6 +65,7 @@ from app.pdf_io import (
     resolves_to_any,
 )
 from app.tools.compress import TabComprimir
+from app.tools.extract import TabExtrair
 from app.tools.import_pdf import TabImport
 from app.tools.rotate import TabRotar
 
@@ -780,8 +781,7 @@ def test_the_toasts_save_button_saves_the_current_tab(env, monkeypatch, one_tab)
     argument: its ``viewer`` parameter must stay unset."""
     from PySide6.QtWidgets import QPushButton
     win, viewer, temp = one_tab
-    page = next(w for w in (win.stack.widget(i) for i in range(win.stack.count()))
-                if isinstance(w, TabRotar))
+    page = _toast_page(win)
     page._show_toast("ok", temp, with_save=True)
     button = page._toast_widget.findChild(QPushButton, "toast_save")
     saved = str(env.tmp / "pelo botão.pdf")
@@ -1052,9 +1052,11 @@ def test_a_split_input_another_program_holds_says_so(env, monkeypatch, lang):
     assert env.warnings == [] and env.infos == []
 
 
-def _rotate(win) -> TabRotar:
+def _toast_page(win) -> TabExtrair:
+    """A page whose result shows the toast: Extract's does in pipeline mode
+    (``_pipeline_success``). Rotate's no longer does: it shows no toast."""
     return next(w for w in (win.stack.widget(i) for i in range(win.stack.count()))
-                if isinstance(w, TabRotar))
+                if isinstance(w, TabExtrair))
 
 
 def _close_tab_button(win, viewer, temp) -> None:
@@ -1063,7 +1065,7 @@ def _close_tab_button(win, viewer, temp) -> None:
 
 def _toast_button(win, viewer, temp) -> None:
     from PySide6.QtWidgets import QPushButton
-    page = _rotate(win)
+    page = _toast_page(win)
     page._show_toast("ok", temp, with_save=True)
     page._toast_widget.findChild(QPushButton, "toast_save").click()
 
