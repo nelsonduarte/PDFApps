@@ -210,7 +210,7 @@ def _remove(path: str) -> None:
     try:
         os.unlink(path)
     except FileNotFoundError:
-        pass
+        pass  # already gone, which is what removing it was for
     except OSError as exc:
         _log.warning("could not remove the temporary file %s: %s", path, exc)
 

@@ -2434,8 +2434,9 @@ def test_the_engine_errors_are_its_own():
         assert not issubclass(cls, (ValueError, OSError, PdfSafetyError,
                                     RuntimeError))
     assert RotateVerifyError().message_key == "tool.rotate.err.unverified"
-    with pytest.raises(TypeError):
-        RotatePasswordError(SECRET)
+    # Called by pytest.raises: CodeQL reports a direct call with an
+    # argument the class does not take.
+    pytest.raises(TypeError, RotatePasswordError, SECRET)
     assert str(RotateVerifyError(reason="permissions")) == (
         "tool.rotate.err.unverified: permissions")
 
