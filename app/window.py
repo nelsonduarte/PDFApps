@@ -633,6 +633,7 @@ class MainWindow(QMainWindow):
                 self._update_tab_visibility()
                 if self._current_tool == -1:
                     self._setup_zoom_bar(True, canvas=viewer._canvas)
+                self._refresh_tool_document_state()
             return _wrapped
         v.load = _make_wrapped(v, original_load, idx)
         if path:
@@ -651,6 +652,7 @@ class MainWindow(QMainWindow):
         if self._current_tool == -1:
             self._setup_zoom_bar(True, canvas=self._viewer._canvas)
         self._refresh_viewer_top_buttons()
+        self._refresh_tool_document_state()
 
     def _close_tab(self, idx: int):
         viewer = self._viewers[idx] if idx < len(self._viewers) else self._viewers[0]
@@ -696,6 +698,9 @@ class MainWindow(QMainWindow):
             self._setup_zoom_bar(False)
             self._page_nav_widget.setVisible(False)
             self._refresh_viewer_top_buttons()
+            # No document now, Rotate open or not: its button goes off, and
+            # the panel stays open (the user closes it).
+            self._refresh_tool_document_state()
             return
         viewer = self._viewers.pop(idx)
         self._tab_bar.removeTab(idx)
@@ -709,6 +714,7 @@ class MainWindow(QMainWindow):
         viewer.deleteLater()
         self._update_tab_visibility()
         self._update_page_nav()
+        self._refresh_tool_document_state()
 
     def _open_tool_by_name(self, tool_name: str):
         for i, (name, _, _) in enumerate(NAV_ITEMS):
@@ -746,6 +752,7 @@ class MainWindow(QMainWindow):
         compact_fn = getattr(widget, "set_compact_mode", None)
         if callable(compact_fn):
             compact_fn(bool(path), path or "")
+        self._refresh_tool_document_state()
 
     def _edit_tool_idx(self) -> int:
         return next(i for i, (_, __, cls) in enumerate(NAV_ITEMS) if cls is TabEditar)
@@ -1284,7 +1291,10 @@ class MainWindow(QMainWindow):
             self._discard_rotation_result(result.path)
             return
         self._pipeline_entry(viewer, "rotate")
-        self._show_pipeline_result(viewer, result.path, t("pipeline.applied"))
+        # Not pipeline.applied: with no toast, the status bar is all Rotate
+        # shows, and its own message says the pages turned.
+        self._show_pipeline_result(viewer, result.path,
+                                   t("tool.rotate.status.applied"))
 
     def _discard_rotation_result(self, path: str) -> None:
         """Delete a result no tab will show, with the folder its click made
@@ -1427,6 +1437,19 @@ class MainWindow(QMainWindow):
         v = viewer or self._viewer
         ps = self._pipeline_state.get(id(v))
         return bool(ps and ps.get("temp_path"))
+
+    def _refresh_tool_document_state(self) -> None:
+        """Tell the open tool page, when it asks (``on_document_state``),
+        whether the active tab has a document. Called wherever that may
+        change. Only buttons follow it: no field, no ``path_changed``, no
+        ``load``; a page that acts on the document still reads it at the
+        click."""
+        if self._current_tool < 0:
+            return
+        fn = getattr(self.stack.widget(self._current_tool),
+                     "on_document_state", None)
+        if callable(fn):
+            fn(self._active_document() is not None)
 
     # ── Fullscreen & Presentation ──────────────────────────────────────────
     def _toggle_fullscreen(self):
