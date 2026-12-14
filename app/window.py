@@ -696,8 +696,16 @@ class MainWindow(QMainWindow):
             self._refresh_viewer_top_buttons()
             return
         viewer = self._viewers.pop(idx)
-        self._tab_bar.removeTab(idx)
+        # The stack before the bar, as in _add_viewer_tab. removeTab emits
+        # currentChanged at once when the closed tab is the current one or
+        # left of it, and _on_tab_changed moves the stack to the bar's new
+        # index; with the closed panel still in the stack, removeWidget
+        # then shifted that index once more. Closing a tab two or more
+        # places left of the current one left the stack, and with it
+        # self._viewer (Ctrl+S, the tools), on the tab left of the one
+        # highlighted.
         self._viewer_stack.removeWidget(viewer)
+        self._tab_bar.removeTab(idx)
         viewer._canvas.close_doc()
         # PdfViewerPanel.closeEvent would wipe this, but deleteLater()
         # destroys the widget without ever delivering closeEvent, and the
