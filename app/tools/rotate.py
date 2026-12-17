@@ -7,9 +7,12 @@ it is then, and the result goes back with the viewer that asked for it
 (``rotation_done``). A path kept in the page went stale when the active
 tab or its document changed: the next click rotated another tab's PDF,
 or, after a Save had deleted the working copy it named, refused to run.
+
+Rotate shows no toast: the status bar says what happened. The window turns
+the Rotate button on and off as the active tab gains or loses a document
+(``on_document_state``); a click still reads the tab itself.
 """
 
-import os
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt, Signal
@@ -69,6 +72,12 @@ class TabRotar(BasePage):
         form.addRow(t("tool.rotate.angle_label"), self.cmb_angle)
         f.addWidget(grp); f.addStretch()
 
+    def on_document_state(self, has_document: bool) -> None:
+        """Whether the active tab has a document, from the window
+        (``MainWindow._refresh_tool_document_state``): Rotate needs one.
+        Only the button follows it."""
+        self.action_btn.setEnabled(has_document)
+
     def bind_document_source(self, source) -> None:
         """``source()`` answers the active tab's document, or None when the
         tab has none. Called at every click, never cached."""
@@ -110,8 +119,5 @@ class TabRotar(BasePage):
                 if i in pages: page.rotate(angle)
                 w.add_page(page)
             self._atomic_pdf_write(w, out_path, sources=[ref.path])
-            self._status(t("tool.rotate.status.done", name=os.path.basename(out_path)))
-            self._show_toast(t("tool.rotate.done", path=out_path), out_path,
-                             with_save=True)
             self.rotation_done.emit(RotationResult(ref.viewer, out_path))
         except Exception as e: show_error(self, e)

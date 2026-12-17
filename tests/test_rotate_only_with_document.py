@@ -39,8 +39,8 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QMessageBox,
     QPushButton,
+    QWidget,
 )
-from shiboken6 import isValid
 from test_overwrite_characterization import (  # noqa: F401
     SPECS,
     _close_window,
@@ -1132,10 +1132,10 @@ def test_a_path_with_no_document_behind_it_is_no_document(
         _close_window(win, qtbot, env.tmp)
 
 
-def test_a_click_shows_the_toast_with_its_save_button(env, monkeypatch,
-                                                     qtbot):
-    # R4c takes the toast out of Rotate (plano-rodar-v2.md, 4.10): this
-    # test changes with it.
+def test_a_click_shows_no_toast_and_says_so_in_the_status_bar(
+        env, monkeypatch, qtbot):
+    """Rotate shows no toast (R4c): the status bar says the pages turned
+    and how to keep them."""
     win = _window(monkeypatch, env.tmp)
     try:
         rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
@@ -1144,10 +1144,13 @@ def test_a_click_shows_the_toast_with_its_save_button(env, monkeypatch,
         rotate._run()
         qtbot.wait(20)
 
-        toast = getattr(rotate, "_toast_widget", None)
-        assert toast is not None and isValid(toast)
-        assert [b.objectName() for b in toast.findChildren(QPushButton)
-                if b.objectName() == "toast_save"] == ["toast_save"]
+        assert win._viewer_has_unsaved()
+        assert getattr(rotate, "_toast_widget", None) is None
+        assert [w for w in rotate.findChildren(QWidget)
+                if w.objectName() == "toast"] == []
+        assert [b for b in rotate.findChildren(QPushButton)
+                if b.objectName() == "toast_save"] == []
+        assert win._sb.currentMessage() == t("tool.rotate.status.applied")
     finally:
         _close_window(win, qtbot, env.tmp)
 
