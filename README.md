@@ -256,7 +256,7 @@ PDFApps/
 | Shortcut           | Action                           |
 | ------------------ | -------------------------------- |
 | **Ctrl+O**         | Open PDF (multi-select)          |
-| **Ctrl+S**         | Save / apply active tool         |
+| **Ctrl+S**         | Save, as the top bar's Save icon |
 | **Ctrl+P**         | Print current PDF                |
 | **Ctrl+W**         | Close current tab                |
 | **Ctrl+F**         | Search text in PDF               |

@@ -2299,6 +2299,8 @@ def _assert_toast_is_whole(page, app, message: str, width: int) -> None:
     from PySide6.QtCore import QPoint, QRect, Qt
     from PySide6.QtWidgets import QLabel, QPushButton
 
+    from app.i18n import t
+
     _settle(app)
     # Every check below is relative to the page, and a label that does not
     # wrap makes the top-level page grow to fit it: on its own that passes all.
@@ -2317,7 +2319,9 @@ def _assert_toast_is_whole(page, app, message: str, width: int) -> None:
     assert needed.width() <= area.width(), (needed, area)
     assert label.mapTo(page, QPoint(0, 0)).x() + label.width() <= page.width()
     buttons = toast.findChildren(QPushButton)
-    assert len(buttons) == 3
+    # The two Open buttons, and no Save: that is the window's (top bar).
+    assert sorted(b.text() for b in buttons) == sorted(
+        [t("toast.open_file"), t("toast.open_folder")])
     for button in buttons:
         assert button.width() >= button.sizeHint().width(), button.text()
         right = button.mapTo(page, QPoint(0, 0)).x() + button.width()
@@ -2337,7 +2341,7 @@ def test_toast_with_the_warning_is_whole(lang, width, dark, toast_page):
     page, path, app = toast_page(lang, width, STYLE if dark else STYLE_LIGHT)
     message = (t("tool.compress.done", before="1234", after="567", pct="54")
                + "\n" + t("tool.compress.fonts_skipped"))
-    page._show_toast(message, path, with_save=True)
+    page._show_toast(message, path, persistent=True)
     _assert_toast_is_whole(page, app, message, width)
 
 
@@ -2350,7 +2354,7 @@ def test_toast_with_a_long_path_is_whole(lang, width, toast_page):
 
     page, path, app = toast_page(lang, width, STYLE)
     message = t("tool.reorder.done", path=_LONG_PATH)
-    page._show_toast(message, path, with_save=True)
+    page._show_toast(message, path, persistent=True)
     _assert_toast_is_whole(page, app, message, width)
 
 
@@ -2406,7 +2410,7 @@ def test_toast_without_a_message_to_wrap_stays_compact(toast_page):
     from app.styles import STYLE
 
     page, path, app = toast_page("en", 600, STYLE)
-    page._show_toast("Done", path, with_save=True)
+    page._show_toast("Done", path, persistent=True)
     _settle(app)
     label = page._toast_widget.findChild(QLabel)
     assert label.height() == label.heightForWidth(label.width())

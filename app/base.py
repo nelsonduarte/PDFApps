@@ -86,7 +86,13 @@ class BasePage(QWidget):
     """Standard layout: fixed header + scroll area + action bar."""
 
     pipeline_done = Signal(str)  # emitted with temp output path
-    pipeline_save_requested = Signal()  # toast "Save as..." button clicked
+    # A widget's signal that is to re-emit one of this page's signals is
+    # connected signal to signal (``button.clicked.connect(self.a_signal)``),
+    # never to ``a_signal.emit`` as a Python callable: that wraps it in a
+    # hidden QObject whose thread affinity gets garbled on Python 3.14,
+    # breaking subsequent signal dispatch from this page (with the toast's
+    # former "Save as..." button, pipeline_done.emit appeared to return
+    # without invoking any slot).
 
     def __init__(self, icon, title, desc, action_text, status_fn):
         super().__init__()
@@ -267,9 +273,10 @@ class BasePage(QWidget):
 
     def _pipeline_success(self, message: str, out_path: str) -> None:
         """Call after a successful tool run in pipeline mode:
-        shows a toast (with a prominent "Save as..." button) and emits
-        the pipeline_done signal."""
-        self._show_toast(message, out_path, with_save=True)
+        shows a toast that stays (``persistent``) and emits the
+        pipeline_done signal. The result is saved through the window's
+        Save (the top bar's button, Ctrl+S), not from the toast."""
+        self._show_toast(message, out_path, persistent=True)
         self.pipeline_done.emit(out_path)
 
     def cleanup_pipeline(self) -> None:
@@ -324,20 +331,13 @@ class BasePage(QWidget):
         self._pipeline_active = active and self._pipeline_supported
 
     def _show_toast(self, message: str, file_path: str = "",
-                    with_save: bool = False) -> None:
-        """Show a brief success toast above the action bar with optional
-        'Save as...' / 'Open file' / 'Open folder' buttons.
+                    persistent: bool = False) -> None:
+        """Show a success toast above the action bar, with 'Open file' /
+        'Open folder' buttons when ``file_path`` exists.
 
-        When with_save is True (pipeline mode), a prominent 'Save as...'
-        button is rendered first to make the save action discoverable —
-        without it, users assume the result is already saved (it isn't;
-        it's in a temp dir until Ctrl+S). The button is wired
-        signal-to-signal to pipeline_save_requested; passing
-        `pipeline_save_requested.emit` as a Python callable instead
-        wraps it in a hidden QObject whose thread affinity gets garbled
-        on Python 3.14, breaking subsequent signal dispatch from this
-        page (pipeline_done.emit appeared to return without invoking
-        any slot)."""
+        ``persistent`` (pipeline mode) keeps it until the next toast; any
+        other toast hides itself after 8 s. It has no Save: the window's
+        Save (the top bar's button, Ctrl+S) is the only one."""
         import os
         # Remove previous toast if any
         old = getattr(self, "_toast_widget", None)
@@ -351,23 +351,16 @@ class BasePage(QWidget):
             "#toast QLabel { color: white; font-size: 10pt; background: transparent; }"
             "#toast QPushButton { color: #A7F3D0; border: none; background: transparent; "
             "font-size: 10pt; text-decoration: underline; padding: 0 4px; }"
-            "#toast QPushButton:hover { color: white; }"
-            "#toast QPushButton#toast_save { color: white; font-weight: 600; }")
-        # A column: the panel is 320 to 600 px wide, and the three buttons
-        # alone need up to 484 px on one line (fr, with a wide font; 316 with
-        # Segoe UI). That is also why the save button has a row of its own.
+            "#toast QPushButton:hover { color: white; }")
+        # A column: the panel is 320 to 600 px wide, so the message wraps on
+        # lines of its own above the buttons, and the two buttons share a
+        # row only when they fit in it (below).
         col = QVBoxLayout(toast)
         col.setContentsMargins(_TOAST_MARGIN, 4, _TOAST_MARGIN, 4); col.setSpacing(4)
         label = QLabel(_breakable(f"✔ {message}"))
         label.setWordWrap(True)
         col.addWidget(label)
         file_row = None
-        if with_save:
-            btn_save = QPushButton(t("widget.save_as"))
-            btn_save.setObjectName("toast_save")
-            btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn_save.clicked.connect(self.pipeline_save_requested)
-            col.addLayout(_toast_row(btn_save))
         if file_path and os.path.exists(file_path):
             btn_file = QPushButton(t("toast.open_file"))
             btn_file.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -391,15 +384,17 @@ class BasePage(QWidget):
                 + _TOAST_BUTTON_SPACING + 2 * _TOAST_MARGIN > TOOL_PANEL_MIN_WIDTH):
             file_row.removeWidget(btn_folder)
             col.addLayout(_toast_row(btn_folder))
-        # In pipeline mode (with_save=True) the toast is the ONLY UI
-        # that surfaces the unsaved-state save action. Don't auto-hide
-        # it — the user needs time to notice and click. In plain
+        # In pipeline mode (persistent=True) the toast carries what the
+        # status bar does not: the tool's own message (Compress's note on
+        # fonts it did not optimise), which the window's pipeline.applied
+        # replaces there, and the Open buttons. Don't auto-hide it — the
+        # user needs time to notice and click. In plain
         # "operation done" mode the toast is just confirmation, so the
         # original 8 s auto-hide is fine. Guard the timer: if a newer
         # toast already deleteLater'd this one, the lambda must not
         # touch the dead C++ object. PySide6 has no QPointer, so use
         # shiboken6.isValid() to check liveness.
-        if not with_save:
+        if not persistent:
             QTimer.singleShot(
                 8000, lambda t=toast: t.setVisible(False) if isValid(t) else None)
 
