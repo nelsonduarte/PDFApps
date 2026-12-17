@@ -18,8 +18,8 @@ _LANG: str = "en"
 # Module-level lock serializing the read-modify-write cycle on
 # _CONFIG_PATH. _atomic_write_config makes the *rename* atomic, but the
 # enclosing "load cfg → mutate → write back" sequence is racey — two
-# threads (theme toggle + add_recent_file + tool_usage tracking on tab
-# switch) can interleave and one overwrite wipes the other. See
+# threads (theme toggle + add_recent_file + the layout saved on close)
+# can interleave and one overwrite wipes the other. See
 # `_update_config` for the wrapper that callers should use.
 #
 # Cross-process safety (two PDFApps instances closing at the same time)
@@ -28,12 +28,12 @@ _LANG: str = "en"
 # layering it portably would require non-trivial scaffolding. The
 # remaining window is tiny — two cycles racing each other ms-apart can
 # still drop one mutation. Tracked as a follow-up; the failure mode is
-# bounded (we lose one recent-file entry or one tool_usage tick), not
-# corruption (_atomic_write_config still guarantees the file on disk
-# is always a valid JSON object).
+# bounded (we lose one recent-file entry or one layout or theme
+# setting), not corruption (_atomic_write_config still guarantees the
+# file on disk is always a valid JSON object).
 # RLock (not Lock) because future mutators might reasonably call other
-# config helpers (e.g. a "save and reopen recent" flow that bumps
-# tool_usage and add_recent_file in the same callback) — re-entrancy
+# config helpers (e.g. a "save and reopen recent" flow that saves the
+# layout and calls add_recent_file in the same callback) — re-entrancy
 # from the same thread must not deadlock. Cost is negligible.
 _CONFIG_LOCK = threading.RLock()
 

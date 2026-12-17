@@ -379,8 +379,8 @@ def test_split_open_button_leaves_the_folder_out_of_the_viewer(
 # -- N6, N7, N8, N9: pre-fills in compact mode and format changes --------------
 
 
-def test_rotate_prefill_keeps_ten_real_recent_files(env, monkeypatch, qtbot):
-    """N6: ten real PDFs in the recent files, A first; opening Rotate on A
+def test_extract_prefill_keeps_ten_real_recent_files(env, monkeypatch, qtbot):
+    """N6: ten real PDFs in the recent files, A first; opening Extract on A
     pre-fills an output that does not exist, and the ten stay. Before I2
     the output went in at the top, ``add_recent_file`` trimmed the tenth
     real file off, and ``get_recent_files`` then dropped the missing
@@ -393,31 +393,57 @@ def test_rotate_prefill_keeps_ten_real_recent_files(env, monkeypatch, qtbot):
     win = _window(monkeypatch, env.tmp)
     try:
         assert get_recent_files() == recents
-        _open_tool_on(win, qtbot, TabRotar, env.a)
+        _open_tool_on(win, qtbot, TabExtrair, env.a)
         assert get_recent_files() == recents
     finally:
         _close_window(win, qtbot, env.tmp)
 
 
-def test_extract_after_rotate_works_on_the_document(env, monkeypatch, qtbot):
-    """N7: ``<A>_rotated.pdf`` exists from an earlier session. After
-    Rotate, opened on A, the next tool opened works on A. Before I2 Rotate's
-    pre-fill loaded that file into the viewer, and the next tool took it as
-    its input."""
-    stale = SPECS["rotate"].out(env.a)
+@pytest.mark.parametrize("run_first", [False, True],
+                         ids=["opened", "after_a_click"])
+def test_extract_after_rotate_works_on_the_document(
+        env, monkeypatch, qtbot, run_first):
+    """N7, and A9 of the Rotate plan: ``<A>_rotated.pdf`` exists from an
+    earlier session. Rotate, opened on A (and clicked once), neither loads
+    it nor writes it, and the next tool opened works on the document the
+    tab shows: A, or Rotate's working copy of A. Before I2 Rotate's pre-fill
+    loaded that file into the viewer, and the next tool took it as its
+    input; until R4a Rotate wrote that name in normal mode."""
+    stale = os.path.splitext(env.a)[0] + "_rotated.pdf"
     _make_pdf(Path(stale), "STALE", 2)
+    before = Path(stale).read_bytes()
+    from app.viewer.panel import PdfViewerPanel
+    loaded = []
+    real_load = PdfViewerPanel.load
+
+    def _load(self, path, *a, **k):
+        loaded.append(path)
+        return real_load(self, path, *a, **k)
+    monkeypatch.setattr(PdfViewerPanel, "load", _load)
     win = _window(monkeypatch, env.tmp)
     try:
-        _open_tool_on(win, qtbot, TabRotar, env.a)
+        rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
+        document = env.a
+        if run_first:
+            pipe = env.tmp / "pipeline"
+            pipe.mkdir()
+            rotate._pipeline_tmp_dir = str(pipe)
+            rotate._run()
+            qtbot.wait(50)
+            document = win._viewer.current_path()
+            assert Path(document).name == Path(env.a).stem + "_result.pdf"
         extract, item = _nav_item(win, TabExtrair)
         win._on_nav_clicked(item)  # straight from Rotate to Extract
         qtbot.wait(50)
         assert win.stack.currentWidget() is extract
         assert extract._compact_active
         assert win._tab_bar.count() == 1
-        assert _same(extract.drop_in.path(), env.a)
-        assert _same(win._viewer.current_path(), env.a)
-        assert _same(extract.drop_out.path(), SPECS["extract"].out(env.a))
+        assert _same(extract.drop_in.path(), document)
+        assert _same(win._viewer.current_path(), document)
+        assert _same(extract.drop_out.path(), SPECS["extract"].out(document))
+        assert not any(_same(p, stale) for p in loaded), loaded
+        assert Path(stale).read_bytes() == before
+        assert env.infos == []
     finally:
         _close_window(win, qtbot, env.tmp)
 
@@ -537,7 +563,6 @@ def _watermark_first(page, env):
 
 # (id, class, output suffix, before the Open button, before the run)
 _LOCK_CASES = [
-    ("rotate", TabRotar, "_rotated", _none, _none),
     ("extract", TabExtrair, "_extracted", _none, _set_pages),
     ("reorder", TabReordenar, "_reordered", _none, _none),
     ("compress", TabComprimir, "_compressed", _none, _none),

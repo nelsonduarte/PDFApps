@@ -687,13 +687,15 @@ class TestAuditRegressions:
 
     def test_tools_use_password_helper_on_load(self):
         # Each tool that opens user PDFs must call _maybe_prompt_password
-        # in _load_input, otherwise encrypted files crash silently.
+        # in _load_input, otherwise encrypted files crash silently. Rotate
+        # opens none: it works on the viewer's document, with the viewer's
+        # password (tests/test_rotate_only_with_document.py).
         import inspect
         from app.tools import (
-            split, reorder, extract, rotate, watermark,
+            split, reorder, extract, watermark,
             compress, page_numbers, nup, ocr, convert,
         )
-        modules = [split, reorder, extract, rotate, watermark,
+        modules = [split, reorder, extract, watermark,
                    compress, page_numbers, nup, ocr, convert]
         for mod in modules:
             cls = next(c for c_name, c in vars(mod).items()

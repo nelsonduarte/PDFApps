@@ -114,11 +114,17 @@ cannot receive a PDF the user double-clicks meanwhile (see
 ``_window``). Measured: the recent files are the ``recent_files`` key
 of that same file (``add_recent_file``,
 ``get_recent_files`` and ``_update_config`` read the module global at
-call time), as are the tool usage and the layout saved on close. The
-tests read the recents back from it.
+call time), as is the layout saved on close. The tests read the recents
+back from it.
+
+Rotate has no spec here: it has no fields, works only on the document
+open in the viewer and opens only with one (its tests are in
+``test_rotate_only_with_document``). The tests below that used it as the
+vehicle of every tool's defects use Extract now; one test of section 4
+keeps it, for the unsaved mark on its result's tab.
 
 Reach. Measured with every tool in a ``MainWindow``: the output field of
-Rotate, Extract, Reorder, Compress, Page Numbers, N-up, Watermark, OCR,
+Extract, Reorder, Compress, Page Numbers, N-up, Watermark, OCR,
 Encrypt and Split is hidden for good (``setVisible(False)`` in each
 ``__init__``), and Converter's two output fields are hidden until a
 format change in normal mode shows one. The visible ones are Merge's,
@@ -450,8 +456,6 @@ def _spec(id, cls, out, *, produced=None, before_load=_no_setup,
 
 
 SPECS = {s.id: s for s in (
-    _spec("rotate", TabRotar, _file_out("_rotated"),
-          pipeline_suffix="_rotated"),
     _spec("extract", TabExtrair, _file_out("_extracted"),
           before_run=_set_pages, pipeline_suffix="_extracted"),
     _spec("reorder", TabReordenar, _file_out("_reordered"),
@@ -488,7 +492,7 @@ SPECS = {s.id: s for s in (
 # The tools whose output stays at the first input's (A/B). The same
 # guard keeps an output the user picked: the list was measured for
 # both (Import, driven differently, has both too).
-_STUCK_OUTPUT = ["rotate", "extract", "reorder", "page_numbers",
+_STUCK_OUTPUT = ["extract", "reorder", "page_numbers",
                  "nup", "watermark", "ocr", "split", "convert_png", "editor"]
 # The tools whose output follows each new input, the user's pick
 # included.
@@ -498,24 +502,25 @@ _FOLLOWING_OUTPUT = ["encrypt", "convert_txt", "compress"]
 # lets a run replace its input, and it covers the input it was given for.
 _PICK_LOST = ["encrypt", "convert_txt"]
 # The tools that pre-fill an output and replace it without asking.
-_SILENT_OVERWRITE = ["rotate", "extract", "reorder", "compress",
+_SILENT_OVERWRITE = ["extract", "reorder", "compress",
                      "page_numbers", "nup", "watermark", "ocr", "encrypt",
                      "split", "editor"]
-# The tools with _pipeline_supported = True.
-_PIPELINE = ["rotate", "extract", "reorder", "compress", "page_numbers",
+# The tools with _pipeline_supported = True, Rotate left out (see the
+# module docstring).
+_PIPELINE = ["extract", "reorder", "compress", "page_numbers",
              "nup", "watermark", "encrypt"]
 # The tools whose auto_load loads only while drop_in is empty.
-_GUARDED_AUTO_LOAD = ["rotate", "extract", "reorder", "compress",
+_GUARDED_AUTO_LOAD = ["extract", "reorder", "compress",
                       "page_numbers", "nup", "watermark", "ocr", "encrypt",
                       "split", "convert_txt"]
 # _STUCK_OUTPUT less the fields that refuse the drop: the folder fields
 # (Split, Converter's images) and OCR's text output take only a PDF
 # (the field's filter), so a folder or a .txt is refused. Of the rest
 # only the editor's field is visible (see "Reach" above).
-_DROPPABLE_OUTPUT = ["rotate", "extract", "reorder",
+_DROPPABLE_OUTPUT = ["extract", "reorder",
                      "page_numbers", "nup", "watermark", "editor"]
-# One spec per tool with a main input (Merge and Import have none).
-_MAIN_INPUT = ["rotate", "extract", "reorder", "compress", "page_numbers",
+# One spec per tool with a main input (Merge, Import and Rotate have none).
+_MAIN_INPUT = ["extract", "reorder", "compress", "page_numbers",
                "nup", "watermark", "ocr", "encrypt", "split", "convert_txt",
                "editor"]
 
@@ -1143,8 +1148,14 @@ def _window(monkeypatch, tmp_path):
 
 
 def _recents(tmp_path) -> list[str]:
-    """The recent files, read back from the throwaway config."""
-    cfg = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+    """The recent files, read back from the throwaway config. No config is
+    no recent file: opening a tool with no PDF writes nothing there (the
+    window used to write its tool use count). ``_close_window`` still
+    checks the config is this one, from the layout saved on close."""
+    config = tmp_path / "config.json"
+    if not config.exists():
+        return []
+    cfg = json.loads(config.read_text(encoding="utf-8"))
     return cfg.get("recent_files", [])
 
 
@@ -1178,8 +1189,8 @@ def _close_window(win, qtbot, tmp_path):
         win.close()
         win.deleteLater()
         qtbot.wait(50)
-    # Recents, tool usage and the layout saved on close landed in the
-    # throwaway config: proof the _CONFIG_PATH patch reached them.
+    # Recents and the layout saved on close landed in the throwaway
+    # config: proof the _CONFIG_PATH patch reached them.
     assert config.is_file()
     # The comparison leaves out the two keys closeEvent saves the layout
     # in, splitter_sizes and sidebar_mode, and does not check that it
@@ -1348,16 +1359,17 @@ def test_window_info_ignores_the_pdf_opened_after_it(
 @pytest.mark.known_defect(reason=_SECOND_PDF_REASON)
 def test_window_second_pdf_leaves_the_open_tool_on_the_first(
         env, monkeypatch, qtbot):
-    # After I3: the tool follows the viewer to B.
+    # After I3: the tool follows the viewer to B. Rotate already does
+    # (test_rotate_only_with_document).
     win = _window(monkeypatch, env.tmp)
     try:
-        rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
-        assert _same(rotate.drop_in.path(), env.a)
+        extract = _open_tool_on(win, qtbot, TabExtrair, env.a)
+        assert _same(extract.drop_in.path(), env.a)
         win._load_and_track(env.b)
         qtbot.wait(50)
         assert win._tab_bar.count() == 2
         assert _same(win._viewer.current_path(), env.b)
-        assert _same(rotate.drop_in.path(), env.a)
+        assert _same(extract.drop_in.path(), env.a)
     finally:
         _close_window(win, qtbot, env.tmp)
 
@@ -1365,18 +1377,19 @@ def test_window_second_pdf_leaves_the_open_tool_on_the_first(
 @pytest.mark.known_defect(reason=_TAB_CHANGE_REASON)
 def test_window_tab_change_leaves_the_open_tool_on_the_other_tabs_pdf(
         env, monkeypatch, qtbot):
-    # After I3: back on A's tab, the tool is on A.
+    # After I3: back on A's tab, the tool is on A. Rotate already is
+    # (test_rotate_only_with_document).
     win = _window(monkeypatch, env.tmp)
     try:
         win._load_and_track(env.a)
         qtbot.wait(50)
-        rotate = _open_tool_on(win, qtbot, TabRotar, env.b)
+        extract = _open_tool_on(win, qtbot, TabExtrair, env.b)
         assert win._tab_bar.count() == 2
-        assert _same(rotate.drop_in.path(), env.b)
+        assert _same(extract.drop_in.path(), env.b)
         win._tab_bar.setCurrentIndex(0)
         qtbot.wait(50)
         assert _same(win._viewer.current_path(), env.a)
-        assert _same(rotate.drop_in.path(), env.b)
+        assert _same(extract.drop_in.path(), env.b)
     finally:
         _close_window(win, qtbot, env.tmp)
 
@@ -1385,21 +1398,22 @@ def test_window_tab_change_leaves_the_open_tool_on_the_other_tabs_pdf(
 def test_window_closing_the_tab_leaves_the_tool_on_the_closed_pdf(
         env, monkeypatch, qtbot):
     # After I3: the tool is empty and in normal mode, and has nothing to
-    # run on.
-    spec = SPECS["rotate"]
+    # run on. Rotate already has nothing to run on
+    # (test_rotate_only_with_document).
+    spec = SPECS["extract"]
     win = _window(monkeypatch, env.tmp)
     try:
-        rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
+        extract = _open_tool_on(win, qtbot, TabExtrair, env.a)
         win._tab_bar.tabCloseRequested.emit(0)
         qtbot.wait(50)
         assert win._viewer.current_path() == ""
-        assert _same(rotate.drop_in.path(), env.a)
-        assert rotate._compact_active
+        assert _same(extract.drop_in.path(), env.a)
+        assert extract._compact_active
 
         pipe = env.tmp / "pipeline"
         pipe.mkdir()
-        rotate._pipeline_tmp_dir = str(pipe)
-        _run(rotate, spec, env)
+        extract._pipeline_tmp_dir = str(pipe)
+        _run(extract, spec, env)
         qtbot.wait(50)
         temp = win._viewer.current_path()
         assert Path(temp).name == Path(env.a).stem + spec.pipeline_suffix + ".pdf"
@@ -1427,16 +1441,16 @@ def _open_tool_on(win, qtbot, cls, path: str):
 
 def test_window_existing_prefilled_output_leaves_the_viewers_pdf(
         env, monkeypatch, qtbot):
-    """Rotate, opened on A, pre-fills ``<A>_rotated.pdf``, which exists:
+    """Extract, opened on A, pre-fills ``<A>_extracted.pdf``, which exists:
     the viewer keeps A, the tab keeps A's name and the output stays out of
     the recent files. Before I2 the viewer opened the output."""
-    out = SPECS["rotate"].out(env.a)
+    out = SPECS["extract"].out(env.a)
     _write_original(out)
     win = _window(monkeypatch, env.tmp)
     try:
-        rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
-        assert _same(rotate.drop_in.path(), env.a)
-        assert _same(rotate.drop_out.path(), out)
+        extract = _open_tool_on(win, qtbot, TabExtrair, env.a)
+        assert _same(extract.drop_in.path(), env.a)
+        assert _same(extract.drop_out.path(), out)
         assert win._tab_bar.count() == 1
         assert _same(win._viewer.current_path(), env.a)
         assert _label(win._viewer.current_path()) == "A"
@@ -1451,10 +1465,10 @@ def test_window_missing_prefilled_output_leaves_tab_and_recents(
         env, monkeypatch, qtbot):
     """The same pre-fill, of an output that does not exist: the tab keeps
     A's name and the recent files hold A only."""
-    out = SPECS["rotate"].out(env.a)
+    out = SPECS["extract"].out(env.a)
     win = _window(monkeypatch, env.tmp)
     try:
-        _open_tool_on(win, qtbot, TabRotar, env.a)
+        _open_tool_on(win, qtbot, TabExtrair, env.a)
         assert not os.path.exists(out)
         assert _same(win._viewer.current_path(), env.a)
         assert win._tab_bar.tabText(0) == Path(env.a).name
@@ -1506,18 +1520,18 @@ def test_window_existing_txt_output_warns_nothing(env, monkeypatch, qtbot):
 
 def test_window_drop_on_tool_keeps_the_missing_output_out_of_recents(
         env, monkeypatch, qtbot):
-    """A dropped on Rotate's input in normal mode loads A into the viewer,
+    """A dropped on Extract's input in normal mode loads A into the viewer,
     which is wanted; the output it pre-fills stays out of the recent
     files."""
-    out = SPECS["rotate"].out(env.a)
+    out = SPECS["extract"].out(env.a)
     win = _window(monkeypatch, env.tmp)
     try:
-        rotate, item = _nav_item(win, TabRotar)
+        extract, item = _nav_item(win, TabExtrair)
         win._on_nav_clicked(item)  # no PDF in the viewer: normal mode
-        assert not rotate._compact_active
-        rotate.drop_in.set_path(env.a)  # what dropEvent calls
+        assert not extract._compact_active
+        extract.drop_in.set_path(env.a)  # what dropEvent calls
         qtbot.wait(50)
-        assert _same(rotate.drop_out.path(), out)
+        assert _same(extract.drop_out.path(), out)
         assert not os.path.exists(out)
         assert _same(win._viewer.current_path(), env.a)
         assert win._tab_bar.tabText(0) == Path(env.a).name
@@ -1565,9 +1579,9 @@ def test_window_drop_on_main_input_loads_the_current_tab(
     c = _make_pdf(folder_c / "charlie õ.pdf", "CHARLIE", 2)
     win = _window(monkeypatch, env.tmp)
     try:
-        rotate, item = _nav_item(win, TabRotar)
+        extract, item = _nav_item(win, TabExtrair)
         win._on_nav_clicked(item)  # no PDF in the viewer: normal mode
-        assert not rotate._compact_active
+        assert not extract._compact_active
         win._load_and_track(env.a)
         qtbot.wait(50)
         win._load_and_track(env.b)
@@ -1575,7 +1589,7 @@ def test_window_drop_on_main_input_loads_the_current_tab(
         assert win._tab_bar.count() == 2
         assert win._viewer is win._viewers[1]
 
-        _drop_on(rotate.drop_in, c)
+        _drop_on(extract.drop_in, c)
         qtbot.wait(50)
         assert win._tab_bar.count() == 2
         assert win._viewer is win._viewers[1]
@@ -1604,7 +1618,6 @@ _OTHER_FIELDS = (
     (TabOCR, "drop_out"),
     (TabPageNumbers, "drop_out"),
     (TabReordenar, "drop_out"),
-    (TabRotar, "drop_out"),
     (TabDividir, "drop_out"),
 )
 
@@ -1662,45 +1675,45 @@ def test_window_field_leaves_the_viewer_alone(
         _close_window(win, qtbot, env.tmp)
 
 
-def _rotate_open_on_existing_output(env, monkeypatch, qtbot):
+def _extract_open_on_existing_output(env, monkeypatch, qtbot):
     # One effect per test below: a change that wires the output again
     # for only some of them (it loads the viewer, but untracked) fails
     # those tests and leaves the others passing.
-    out = SPECS["rotate"].out(env.a)
+    out = SPECS["extract"].out(env.a)
     _write_original(out)
     win = _window(monkeypatch, env.tmp)
     try:
-        _open_tool_on(win, qtbot, TabRotar, env.a)
+        _open_tool_on(win, qtbot, TabExtrair, env.a)
     except BaseException:
         _close_window(win, qtbot, env.tmp)
         raise
     return win, out
 
 
-def test_window_rotate_output_effect_viewer_keeps_the_document(
+def test_window_extract_output_effect_viewer_keeps_the_document(
         env, monkeypatch, qtbot):
     """The viewer keeps A."""
-    win, _out = _rotate_open_on_existing_output(env, monkeypatch, qtbot)
+    win, _out = _extract_open_on_existing_output(env, monkeypatch, qtbot)
     try:
         assert _same(win._viewer.current_path(), env.a)
     finally:
         _close_window(win, qtbot, env.tmp)
 
 
-def test_window_rotate_output_effect_tab_keeps_the_documents_name(
+def test_window_extract_output_effect_tab_keeps_the_documents_name(
         env, monkeypatch, qtbot):
     """The tab keeps A's name."""
-    win, _out = _rotate_open_on_existing_output(env, monkeypatch, qtbot)
+    win, _out = _extract_open_on_existing_output(env, monkeypatch, qtbot)
     try:
         assert win._tab_bar.tabText(0) == Path(env.a).name
     finally:
         _close_window(win, qtbot, env.tmp)
 
 
-def test_window_rotate_output_effect_stays_out_of_recents(
+def test_window_extract_output_effect_stays_out_of_recents(
         env, monkeypatch, qtbot):
     """The recent files hold A only."""
-    win, _out = _rotate_open_on_existing_output(env, monkeypatch, qtbot)
+    win, _out = _extract_open_on_existing_output(env, monkeypatch, qtbot)
     try:
         _assert_recents(env.tmp, [env.a])
     finally:
@@ -1757,11 +1770,10 @@ def test_window_merge_save_dialog_output_leaves_the_empty_tab(
 def test_window_pipeline_result_keeps_the_unsaved_mark(
         env, monkeypatch, qtbot):
     """After a pipeline run the tab reads "● <A's name>", the unsaved mark
-    ``_on_pipeline_done`` sets, and the recent files are what they were.
-    ``_on_pipeline_done`` then hands the result to ``auto_load``, whose
-    pre-fill of the output no longer reaches the viewer. The output
-    reloaded here sits in the temp folder, which is I5's."""
-    spec = SPECS["rotate"]
+    ``_show_pipeline_result`` sets, and the recent files are what they
+    were. Rotate has no output field to pre-fill any more: nothing but the
+    result reaches the viewer. The result sits in the temp folder, which
+    is I5's."""
     win = _window(monkeypatch, env.tmp)
     try:
         rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
@@ -1769,16 +1781,12 @@ def test_window_pipeline_result_keeps_the_unsaved_mark(
         pipe = env.tmp / "pipeline"
         pipe.mkdir()
         rotate._pipeline_tmp_dir = str(pipe)
-        _run(rotate, spec, env)
+        rotate._run()
         qtbot.wait(50)
         temp = win._viewer.current_path()
-        assert Path(temp).name == Path(env.a).stem + spec.pipeline_suffix + ".pdf"
+        assert Path(temp).name == Path(env.a).stem + "_result.pdf"
         assert _same(os.path.dirname(os.path.dirname(temp)), str(pipe))
         assert _label(temp) == "A"
-        reloaded_out = spec.out(temp)
-        assert _same(rotate.drop_in.path(), temp)
-        assert _same(rotate.drop_out.path(), reloaded_out)
-        assert not os.path.exists(reloaded_out)
         assert win._tab_bar.tabText(0) == "● " + Path(env.a).name
         assert _recents(env.tmp) == recents_before
         assert env.infos == []
@@ -2005,14 +2013,15 @@ def test_window_second_pdf_keeps_the_editors_pending_edit(
 def test_tool_output_points_into_the_pipeline_temp_folder(
         env, spec, monkeypatch, qtbot):
     # After I5: the output is outside the temp folder, and the result
-    # outlives the pipeline's cleanup.
+    # outlives the pipeline's cleanup. Extract makes the result, as the
+    # other tools' vehicle (see the module docstring on Rotate).
     win = _window(monkeypatch, env.tmp)
     try:
-        rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
+        extract = _open_tool_on(win, qtbot, TabExtrair, env.a)
         pipe = env.tmp / "pipeline"
         pipe.mkdir()
-        rotate._pipeline_tmp_dir = str(pipe)
-        _run(rotate, SPECS["rotate"], env)
+        extract._pipeline_tmp_dir = str(pipe)
+        _run(extract, SPECS["extract"], env)
         qtbot.wait(50)
         temp = win._viewer.current_path()
         # The result sits in a folder of its own inside the page's dir.
