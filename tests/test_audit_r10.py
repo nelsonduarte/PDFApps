@@ -57,7 +57,7 @@ def test_editor_run_releases_canvas_after_prompt():
     _prompt_encryption_choice() so cancelling does not strand the
     canvas with _doc=None."""
     src = _read("app/editor/tab.py")
-    run_body_start = src.find("def _run(self)")
+    run_body_start = src.find("def _run(self")
     run_body_end = src.find("def _pymupdf_permissions_of", run_body_start)
     body = src[run_body_start:run_body_end]
     prompt_pos = body.find("_prompt_encryption_choice")

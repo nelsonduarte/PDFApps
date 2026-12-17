@@ -21,8 +21,8 @@
   a tool's document field into the viewer, and the output field is not
   one.
 * A read or write Windows refuses (the file is open, in the viewer or
-  elsewhere, or read-only) is shown with what to do, and the toast's
-  button, Ctrl+S and a tab's close prompt show a failed save instead of
+  elsewhere, or read-only) is shown with what to do, and the top bar's
+  Save, Ctrl+S and a tab's close prompt show a failed save instead of
   letting it reach ``sys.excepthook``.
 """
 
@@ -65,7 +65,6 @@ from app.pdf_io import (
     resolves_to_any,
 )
 from app.tools.compress import TabComprimir
-from app.tools.extract import TabExtrair
 from app.tools.import_pdf import TabImport
 from app.tools.rotate import TabRotar
 
@@ -776,18 +775,15 @@ def test_closing_the_other_tab_saves_that_tabs_result(env, monkeypatch, two_tabs
             win._tab_bar.tabToolTip(current)) == current_tab
 
 
-def test_the_toasts_save_button_saves_the_current_tab(env, monkeypatch, one_tab):
-    """The button reaches ``_try_save_pipeline`` signal to signal, with no
-    argument: its ``viewer`` parameter must stay unset."""
-    from PySide6.QtWidgets import QPushButton
+def test_the_top_bars_save_saves_the_current_tab(env, monkeypatch, one_tab):
+    """The button reaches ``_try_save_pipeline`` through
+    ``_save_current_tool``, with no argument: ``clicked(bool)`` must not
+    reach its ``viewer`` parameter."""
     win, viewer, temp = one_tab
-    page = _toast_page(win)
-    page._show_toast("ok", temp, with_save=True)
-    button = page._toast_widget.findChild(QPushButton, "toast_save")
     saved = str(env.tmp / "pelo botão.pdf")
     _dialogs(monkeypatch, saved)
 
-    button.click()
+    win._save_btn.click()
 
     assert Path(saved).read_bytes() == Path(env.b).read_bytes()
     assert not _has_result(win, viewer) and not os.path.exists(temp)
@@ -1052,22 +1048,12 @@ def test_a_split_input_another_program_holds_says_so(env, monkeypatch, lang):
     assert env.warnings == [] and env.infos == []
 
 
-def _toast_page(win) -> TabExtrair:
-    """A page whose result shows the toast: Extract's does in pipeline mode
-    (``_pipeline_success``). Rotate's no longer does: it shows no toast."""
-    return next(w for w in (win.stack.widget(i) for i in range(win.stack.count()))
-                if isinstance(w, TabExtrair))
-
-
 def _close_tab_button(win, viewer, temp) -> None:
     win._tab_bar.tabCloseRequested.emit(win._viewers.index(viewer))
 
 
-def _toast_button(win, viewer, temp) -> None:
-    from PySide6.QtWidgets import QPushButton
-    page = _toast_page(win)
-    page._show_toast("ok", temp, with_save=True)
-    page._toast_widget.findChild(QPushButton, "toast_save").click()
+def _top_bar_button(win, viewer, temp) -> None:
+    win._save_btn.click()
 
 
 def _ctrl_s(win, viewer, temp) -> None:
@@ -1077,14 +1063,14 @@ def _ctrl_s(win, viewer, temp) -> None:
     shortcut.activated.emit()
 
 
-_GESTURES = {"close_tab": _close_tab_button, "toast": _toast_button,
+_GESTURES = {"close_tab": _close_tab_button, "top_bar": _top_bar_button,
              "ctrl_s": _ctrl_s}
 
 
 @pytest.mark.parametrize("gesture, tabs", [
     ("close_tab", "one_tab"),
     ("close_tab", "two_tabs"),
-    ("toast", "one_tab"),
+    ("top_bar", "one_tab"),
     ("ctrl_s", "one_tab"),
 ])
 def test_a_save_the_original_refuses_is_shown_and_keeps_all(

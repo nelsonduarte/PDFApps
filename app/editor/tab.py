@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QStackedWidget, QGroupBox,
     QSizePolicy, QListWidget, QTableWidget,
     QTableWidgetItem, QHeaderView, QTextEdit, QFileDialog,
-    QMessageBox, QDialog, QApplication, QSlider,
+    QMessageBox, QDialog, QApplication, QSlider, QAbstractItemDelegate,
 )
 import qtawesome as qta
 
@@ -27,7 +27,7 @@ from app.editor.canvas import PdfEditCanvas, _get_icon_cursor
 from app.editor.dialogs import _NoteDialog
 from app.editor.apply_edits import apply_pending_edits
 from app.editor.text_reinsert import text_edit_target
-from app.pdf_io import atomic_pdf_write
+from app.pdf_io import atomic_pdf_write, resolves_to_any
 from app.pdf_password import authenticate_pymupdf, decrypt_pypdf
 from app.redaction import verify_saved
 
@@ -304,6 +304,9 @@ class TabEditar(QWidget):
         self._form_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self._form_table.setObjectName("pdf_table"); self._form_table.setMinimumHeight(130)
         v5.addWidget(self._form_table)
+        # The table as _load_form_fields filled it: a value changed since is
+        # what Forms mode has to apply (_has_changes).
+        self._form_loaded: tuple = ()
         # Visible status row so a malformed-PDF read failure (or "no
         # form fields detected") doesn't look like a successful-but-empty
         # parse to the user.
@@ -843,6 +846,16 @@ class TabEditar(QWidget):
             self._form_table.setUpdatesEnabled(True)
             _log.warning("Failed to load form fields from %s: %s", path, exc)
             self._form_status.setText(t("editor.forms.load_failed"))
+        self._form_loaded = self._form_values()
+
+    def _form_values(self) -> tuple:
+        """The form table's (field, value) rows, as ``_apply_forms`` reads
+        them."""
+        table = self._form_table
+        return tuple(
+            tuple(table.item(r, c).text() if table.item(r, c) else ""
+                  for c in (0, 1))
+            for r in range(table.rowCount()))
 
     # ── canvas callbacks ─────────────────────────────────────────────────────
 
@@ -1191,7 +1204,68 @@ class TabEditar(QWidget):
 
     # ── apply ──────────────────────────────────────────────────────────────
 
-    def _run(self):
+    def _has_changes(self) -> bool:
+        """Something for "Apply and save" to write: edits of the user's or,
+        in Forms mode, a value changed since the fields were read."""
+        if self._user_pending:
+            return True
+        return (self._mode_idx == _MODE_FORMS
+                and self._form_values() != self._form_loaded)
+
+    def _commit_form_cell(self) -> None:
+        """A form cell still being edited keeps what was typed in its
+        editor, not in the table. Ctrl+S pressed there runs the window's
+        shortcut with the focus still in the cell, so the Save read the old
+        value and said there was nothing to save; a click on the icon
+        commits the cell by taking the focus. This commits it for the key,
+        the way the delegate does on a focus-out. Committing writes no
+        file: outside Forms mode the Save ignores the form's values (and a
+        mode change has already committed the cell, by taking the focus)."""
+        table = self._form_table
+        index = table.currentIndex()
+        # indexWidget returns the open editor of the cell (the table sets
+        # no index widgets of its own).
+        cell = table.indexWidget(index) if index.isValid() else None
+        if cell is None:
+            return
+        delegate = table.itemDelegateForIndex(index)
+        delegate.commitData.emit(cell)
+        delegate.closeEditor.emit(cell, QAbstractItemDelegate.EndEditHint.NoHint)
+
+    def apply_and_save_as(self) -> None:
+        """The window's Save (the top bar's button, Ctrl+S) with the editor
+        open: "Apply and save", always through the Save dialog, never to the
+        output field without asking. With no document, or nothing to apply,
+        the status bar says so; this page's own button (``_run``) keeps its
+        boxes and its output field. A form cell being edited is committed
+        first (``_commit_form_cell``)."""
+        self._commit_form_cell()
+        if not self._doc_path or not os.path.isfile(self._doc_path):
+            self._status(t("msg.open_pdf_first"))
+            return
+        if not self._has_changes():
+            self._status(t("pipeline.nothing_to_save"))
+            return
+        self._run(always_ask=True)
+
+    def follow_saved_copy(self, old: str, new: str) -> None:
+        """The window saved ``old``, a pipeline result this editor may have
+        open, as ``new``, byte for byte, and is about to delete ``old``:
+        go on from ``new``. The edits not applied yet stay, with the page
+        and the zoom, as the pages are the same; an output derived from
+        ``old`` is derived from ``new`` again, out of the temp folder."""
+        if not self._doc_path or not resolves_to_any(self._doc_path, (old,)):
+            return
+        self._doc_path = new
+        self._drop_in.blockSignals(True)
+        self._drop_in.set_path(new)
+        self._drop_in.blockSignals(False)
+        out = self._drop_out.path()
+        if out and resolves_to_any(out, (os.path.splitext(old)[0] + "_edited.pdf",)):
+            self._drop_out.set_path(os.path.splitext(new)[0] + "_edited.pdf")
+        self._canvas.follow_copy(new)
+
+    def _run(self, *, always_ask: bool = False):
         if not self._doc_path or not os.path.isfile(self._doc_path):
             QMessageBox.warning(self, t("msg.warning"), t("msg.open_pdf_first")); return
         out = self._drop_out.path()
@@ -1200,7 +1274,9 @@ class TabEditar(QWidget):
         # just opened through the portal must not ask where to save first.
         if phantom and self._mode_idx != _MODE_FORMS and not self._user_pending:
             QMessageBox.warning(self, t("msg.warning"), t("msg.no_pending")); return
-        if not out or phantom:
+        # always_ask: the window's Save (apply_and_save_as), which never
+        # writes to the output field without the dialog.
+        if not out or phantom or always_ask:
             base, ext = os.path.splitext(os.path.basename(self._doc_path))
             suggested = os.path.join(os.path.dirname(self._doc_path), base + "_edited" + ext)
             # An answer naming the open PDF stays allowed: applying edits over
@@ -1454,6 +1530,8 @@ class TabEditar(QWidget):
                     try: os.unlink(tmp)
                     except OSError: pass
                     raise
+            # Saved: a second Save would write the same values again.
+            self._form_loaded = self._form_values()
             self._status(t("edit.status.form_saved", path=out))
             QMessageBox.information(self, t("msg.done"), t("msg.form_saved", path=out))
         except Exception as e:

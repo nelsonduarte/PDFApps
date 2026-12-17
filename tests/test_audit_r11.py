@@ -145,7 +145,7 @@ def test_editor_run_uses_user_pending_for_empty_check():
     _user_pending so opening a PDF with sticky notes and clicking
     Apply doesn't silently re-save unchanged."""
     src = _read("app/editor/tab.py")
-    run_start = src.find("    def _run(self):")
+    run_start = src.find("    def _run(self")
     next_def = src.find("    def ", run_start + 1)
     body = src[run_start:next_def]
     assert "if not self._user_pending:" in body

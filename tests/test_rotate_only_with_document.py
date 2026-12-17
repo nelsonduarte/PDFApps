@@ -1148,8 +1148,6 @@ def test_a_click_shows_no_toast_and_says_so_in_the_status_bar(
         assert getattr(rotate, "_toast_widget", None) is None
         assert [w for w in rotate.findChildren(QWidget)
                 if w.objectName() == "toast"] == []
-        assert [b for b in rotate.findChildren(QPushButton)
-                if b.objectName() == "toast_save"] == []
         assert win._sb.currentMessage() == t("tool.rotate.status.applied")
     finally:
         _close_window(win, qtbot, env.tmp)
