@@ -540,6 +540,24 @@ class PdfEditCanvas(QWidget):
         self._doc = doc
         return True
 
+    def follow_copy(self, path: str) -> bool:
+        """Read the document from ``path`` from now on: a copy, byte for
+        byte, of the one open, whose file is about to be deleted. Keeps the
+        page, the zoom, the overlays and the render state, as
+        :meth:`reacquire_doc` does, and returns what it returns."""
+        self.release_doc()
+        self._path = path
+        # A render job queued for the old file would find it deleted and
+        # leave its page blank for good (still in _pending): drop them all
+        # and queue the pages not drawn yet again. The pages already drawn
+        # stay, the bytes being the same.
+        self._gen += 1
+        self._pending.clear()
+        if not self.reacquire_doc():
+            return False
+        self._schedule_visible()
+        return True
+
     def close_doc(self):
         self._cancel_inline()
         self._gen += 1
