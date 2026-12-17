@@ -306,21 +306,22 @@ def test_a_result_for_a_tab_closed_since_the_click_says_nothing(
 def test_after_another_tab_closes_rotate_matches_the_active_document(
         env, monkeypatch, qtbot):
     """Three tabs, the third active and with no document, the first
-    closed: Rotate is on exactly when the window has a document to rotate.
-    Which tab the window shows then is left out: today the tab bar and the
-    viewer stack disagree after such a close (``_close_tab`` removes the
-    tab, which already changes tabs, before it removes the viewer from the
-    stack), a defect older than this button, for a change of its own.
-    With that defect the window ends on the second tab, which has a
-    document, and only the refresh at the end of ``_close_tab`` turns
-    Rotate back on; once it is fixed, the window ends on the third tab,
-    and the refresh in ``_on_tab_changed`` is enough."""
+    closed: the window stays on the third tab, now the second, and Rotate
+    stays off, as it is on only when the window has a document to rotate.
+    ``_close_tab`` takes the viewer out of the stack before it takes the
+    tab out of the bar, so the tab change the bar then makes finds the
+    stack in step (test_viewer_tab_order checks the stack), and the
+    refresh in ``_on_tab_changed`` then reads the tab now shown. Rotate is
+    off before and after the close, so this test does not show that the
+    refresh runs; that is shown by
+    ``test_closing_the_active_tab_turns_rotate_to_the_tab_shown_next``."""
     win = _window(monkeypatch, env.tmp)
     try:
         rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
         win._load_and_track(env.b)
         qtbot.wait(50)
         _open_broken(win, env, qtbot)
+        third = win._viewer
         assert win._tab_bar.currentIndex() == 2
         assert not _rotate_on(rotate)
 
@@ -328,6 +329,46 @@ def test_after_another_tab_closes_rotate_matches_the_active_document(
         qtbot.wait(50)
 
         assert len(win._viewers) == 2
+        assert win._viewer is third and win._tab_bar.currentIndex() == 1
+        assert win._active_document() is None
+        assert not _rotate_on(rotate)
+        assert _rotate_on(rotate) == (win._active_document() is not None)
+        assert env.warnings == [] and env.infos == []
+    finally:
+        _close_window(win, qtbot, env.tmp)
+
+
+@pytest.mark.parametrize("closed", ["without_document", "with_document"])
+def test_closing_the_active_tab_turns_rotate_to_the_tab_shown_next(
+        env, monkeypatch, qtbot, closed):
+    """Two tabs, the first active, closed through ``_close_current_tab``,
+    the method Ctrl+W runs (the key itself is not pressed here), while
+    Rotate is open: the window shows the second tab, and Rotate turns to
+    it, on when it has a document and off when it has none. Removing the
+    tab changes the current tab, and the refresh in ``_on_tab_changed``
+    turns Rotate: without it, Rotate would stay as the closed tab had it."""
+    win = _window(monkeypatch, env.tmp)
+    try:
+        rotate = _open_tool_on(win, qtbot, TabRotar, env.a)
+        if closed == "without_document":
+            win._load_and_track(env.b)
+            qtbot.wait(50)
+            win._tab_bar.setCurrentIndex(0)
+            qtbot.wait(20)
+            _reload_broken(win, env, qtbot)
+        else:
+            _open_broken(win, env, qtbot)
+            win._tab_bar.setCurrentIndex(0)
+            qtbot.wait(20)
+        second = win._viewers[1]
+        assert win._tab_bar.currentIndex() == 0
+        assert _rotate_on(rotate) is (closed == "with_document")
+
+        win._close_current_tab()  # what Ctrl+W runs; no key press
+        qtbot.wait(50)
+
+        assert win._viewers == [second] and win._viewer is second
+        assert _rotate_on(rotate) is (closed == "without_document")
         assert _rotate_on(rotate) == (win._active_document() is not None)
         assert env.warnings == [] and env.infos == []
     finally:

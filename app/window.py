@@ -722,7 +722,11 @@ class MainWindow(QMainWindow):
         viewer.deleteLater()
         self._update_tab_visibility()
         self._update_page_nav()
-        self._refresh_tool_document_state()
+        # No _refresh_tool_document_state here, unlike the last-tab branch:
+        # when the closed tab was the current one or left of it, removeTab
+        # above already ran _on_tab_changed, which refreshes the open tool
+        # with the stack in step; closing a tab right of the current one
+        # leaves the active document as it was.
 
     def _open_tool_by_name(self, tool_name: str):
         for i, (name, _, _) in enumerate(NAV_ITEMS):
