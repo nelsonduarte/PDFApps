@@ -31,8 +31,9 @@ not mix them.
 
 ``page.rotation`` and the raw ``/Rotate`` are two readings of the same data
 on purpose: PyMuPDF 1.28.2 reports ``rotation`` 0 for ``/Rotate 45`` while
-``page.rect`` comes out rotated, so :meth:`PageGeometry.from_page` reads the
-raw key too and refuses any page where they disagree.
+``page.rect`` comes out rotated, so :meth:`PageGeometry.from_page` and
+:func:`right_angle_rotation` read the raw key too and refuse any page where
+they disagree.
 """
 
 import math
@@ -40,7 +41,8 @@ import re
 from dataclasses import dataclass
 
 __all__ = ["PageGeometry", "PdfSafetyError", "UnsupportedPageGeometry",
-           "UserUnitUnsupported", "annot_rect_to_visible"]
+           "UserUnitUnsupported", "annot_rect_to_visible",
+           "right_angle_rotation"]
 
 # Size check between page.rect and the boxes, in points.
 _ABS_TOL = 0.01
@@ -147,6 +149,38 @@ def _effective_rotate(doc, page_xref):
     raise _Unreadable("Rotate: /Parent chain too deep")
 
 
+def _checked_rotation(page, raw_rotate):
+    """``raw_rotate`` (read by :func:`_effective_rotate`) as 0, 90, 180 or
+    270, or :class:`UnsupportedPageGeometry`."""
+    index = page.number
+    if not (math.isfinite(raw_rotate) and raw_rotate == int(raw_rotate)
+            and int(raw_rotate) % 90 == 0):
+        raise UnsupportedPageGeometry(index, f"/Rotate {raw_rotate:g}")
+    rotation = int(raw_rotate) % 360
+    if rotation != page.rotation:
+        raise UnsupportedPageGeometry(
+            index, f"/Rotate {raw_rotate:g} read as {page.rotation!r}")
+    return rotation
+
+
+def right_angle_rotation(page):
+    """The page's rotation, 0, 90, 180 or 270: its own ``/Rotate`` or the
+    one it inherits, read raw and checked against ``page.rotation``.
+
+    Raises :class:`UnsupportedPageGeometry`, with the reasons
+    :meth:`PageGeometry.from_page` gives, for a ``/Rotate`` that cannot be
+    read, is not a multiple of 90, or disagrees with ``page.rotation``.
+    Unlike ``from_page`` it looks at nothing else (``/UserUnit``, boxes):
+    a rotation does not depend on them.
+    """
+    try:
+        raw_rotate = _effective_rotate(page.parent, page.xref)
+    except _Unreadable as exc:
+        raise UnsupportedPageGeometry(page.number,
+                                      f"unreadable {exc}") from None
+    return _checked_rotation(page, raw_rotate)
+
+
 def _close(a, b):
     return abs(a - b) <= max(_ABS_TOL, _REL_TOL * max(abs(a), abs(b)))
 
@@ -196,18 +230,15 @@ class PageGeometry:
         """
         index = page.number
         doc = page.parent
+        # Both keys are read before either is checked, as before
+        # right_angle_rotation existed: an unreadable /UserUnit is still
+        # the reason given on a page whose /Rotate is also wrong.
         try:
             raw_rotate = _effective_rotate(doc, page.xref)
             raw_unit = _raw_number(doc, page.xref, "UserUnit")
         except _Unreadable as exc:
             raise UnsupportedPageGeometry(index, f"unreadable {exc}") from None
-        if not (math.isfinite(raw_rotate) and raw_rotate == int(raw_rotate)
-                and int(raw_rotate) % 90 == 0):
-            raise UnsupportedPageGeometry(index, f"/Rotate {raw_rotate:g}")
-        rotation = int(raw_rotate) % 360
-        if rotation != page.rotation:
-            raise UnsupportedPageGeometry(
-                index, f"/Rotate {raw_rotate:g} read as {page.rotation!r}")
+        rotation = _checked_rotation(page, raw_rotate)
         unit = 1.0 if raw_unit is None else raw_unit
         if not (math.isfinite(unit) and unit > 0):
             raise UnsupportedPageGeometry(index, f"/UserUnit {unit:g}")
