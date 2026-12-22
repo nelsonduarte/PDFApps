@@ -57,7 +57,7 @@ from test_overwrite_characterization import (  # noqa: F401
 )
 from test_portal_phantom import _dialogs
 from test_rotate_only_with_document import _shown
-from test_rotate_panel import _open_broken
+from test_rotate_panel import _open_broken, _reload_broken
 
 from app.base import BasePage
 from app.constants import _LQ, TEXT_PRI
@@ -548,6 +548,58 @@ def test_no_document_says_to_open_one_in_the_status_bar(
         _close(win, qtbot, env)
 
 
+def test_closing_the_last_tab_leaves_the_icon_on_saying_to_open_a_pdf(
+        env, monkeypatch, qtbot):
+    """The last tab closed goes back to the placeholder, with no document:
+    the icon stays on there too, and a click on it says to open a PDF."""
+    win = _window(monkeypatch, env.tmp)
+    try:
+        win._load_and_track(env.a)
+        qtbot.wait(50)
+        assert win._active_document() is not None
+        asked = _dialogs(monkeypatch, str(env.tmp / "nunca.pdf"))
+
+        win._close_tab(0)
+        qtbot.wait(20)
+
+        assert win._tab_bar.count() == 1
+        assert win._active_document() is None
+        assert win._save_btn.isEnabled()
+        win._sb.clearMessage()
+        win._save_btn.click()
+        assert win._sb.currentMessage() == t("msg.open_pdf_first")
+        assert asked == []
+        assert env.warnings == [] and env.infos == []
+    finally:
+        _close(win, qtbot, env)
+
+
+@_BOTH
+def test_a_tab_whose_load_failed_says_to_open_a_pdf(
+        env, monkeypatch, qtbot, gesture):
+    """A load into the tab that fails keeps the old path with no document
+    (``_reload_broken``). A path alone is not a document: the Save says to
+    open one, not that there is nothing to save."""
+    win = _window(monkeypatch, env.tmp)
+    try:
+        win._load_and_track(env.a)
+        qtbot.wait(50)
+        _reload_broken(win, env, qtbot)
+        asked = _dialogs(monkeypatch, str(env.tmp / "nunca.pdf"))
+        files = _files(env.tmp)
+        win._sb.clearMessage()
+
+        _GESTURES[gesture](win)
+        qtbot.wait(20)
+
+        assert win._sb.currentMessage() == t("msg.open_pdf_first")
+        assert asked == []
+        assert env.warnings == [] and env.infos == [] and env.modals == []
+        assert _files(env.tmp) == files
+    finally:
+        _close(win, qtbot, env)
+
+
 # -- the editor --------------------------------------------------------------
 
 
@@ -878,6 +930,7 @@ def test_ctrl_s_in_a_form_cell_being_edited_saves_what_was_typed(
         assert len(asked) == 1
         assert PdfReader(pick).get_fields()["nome"]["/V"] == "na celula"
         assert editor._form_table.item(0, 1).text() == "na celula"
+        assert editor._form_table.indexWidget(editor._form_table.currentIndex()) is None
         assert Path(form).read_bytes() == original
         assert env.infos == [(t("msg.done"), t("msg.form_saved", path=pick))]
     finally:
