@@ -314,7 +314,7 @@ The constructor builds the entire UI in this order:
 2. **Workspace bar** — horizontal toolbar at the top:
    - Sidebar toggle button (hamburger `≡` / close `✕`)
    - Title + subtitle labels
-   - Open PDF, Recent, Print, Search buttons
+   - Open PDF and Save (the app's one Save, the same as Ctrl+S) buttons, Print, Search buttons
    - Zoom widget (−, %, +, Reset)
    - Page navigation widget (‹, input, /total, ›)
    - Tool badge label ("Mode: Viewer" / "Mode: Split")

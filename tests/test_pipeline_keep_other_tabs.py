@@ -37,7 +37,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QPushButton
 from test_overwrite_characterization import (  # noqa: F401
     _PIPELINE,
     SPECS,
@@ -167,20 +166,14 @@ def test_ctrl_s_in_one_tab_keeps_the_other_tabs_result(env, monkeypatch, two_res
     _assert_dirs_gone(r)
 
 
-def test_the_toasts_save_button_keeps_the_other_tabs_result(env, monkeypatch, two_results):
-    """K2: the button reaches ``_try_save_pipeline`` signal to signal, for
-    the current tab."""
+def test_the_top_bars_save_keeps_the_other_tabs_result(env, monkeypatch, two_results):
+    """K2: the top bar's Save reaches ``_try_save_pipeline`` for the current
+    tab, and the other tab keeps its result."""
     r = two_results
-    page = _page(r.win, TabRotar)
-
-    def click_save(temp):
-        page._show_toast("ok", temp, with_save=True)
-        page._toast_widget.findChild(QPushButton, "toast_save").click()
-
     saved_second = str(env.tmp / "pelo botão bravo ã.pdf")
     _dialogs(monkeypatch, saved_second)
 
-    click_save(r.second_temp)
+    r.win._save_btn.click()
 
     assert Path(saved_second).read_bytes() == r.second_bytes
     assert not _has_result(r.win, r.second)
@@ -189,7 +182,7 @@ def test_the_toasts_save_button_keeps_the_other_tabs_result(env, monkeypatch, tw
     saved_first = str(env.tmp / "pelo botão alfa ç.pdf")
     _dialogs(monkeypatch, saved_first)
 
-    click_save(r.first_temp)
+    r.win._save_btn.click()
 
     assert Path(saved_first).read_bytes() == r.first_bytes
     assert not _has_result(r.win, r.first)

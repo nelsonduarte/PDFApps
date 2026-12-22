@@ -159,6 +159,18 @@ class MainWindow(QMainWindow):
         self._open_pdf_btn.clicked.connect(self._open_pdf)
         wb_h.addWidget(self._open_pdf_btn)
 
+        # The app's one Save, the same as Ctrl+S. Never turned off: with
+        # nothing to save, a click says so in the status bar.
+        self._save_btn = QPushButton()
+        self._save_btn.setIcon(qta.icon("fa5s.save", color=TEXT_PRI))
+        self._save_btn.setObjectName("viewer_nav_btn")
+        self._save_btn.setFixedSize(28, 28)
+        _a11y(self._save_btn, t("btn.save") + " (Ctrl+S)")
+        # A method with no parameter: clicked(bool) would hand its checked
+        # flag to _try_save_pipeline as the viewer, and nothing would save.
+        self._save_btn.clicked.connect(self._save_current_tool)
+        wb_h.addWidget(self._save_btn)
+
         # Recent button removed — recents shown in viewer placeholder
 
         self._toc_top_btn = QPushButton()
@@ -524,7 +536,6 @@ class MainWindow(QMainWindow):
             w = self.stack.widget(i)
             if isinstance(w, BasePage):
                 w.pipeline_done.connect(self._on_pipeline_done)
-                w.pipeline_save_requested.connect(self._try_save_pipeline)
             # Only Rotate reads the document from the window, at each click,
             # and hands its result back with the tab that asked.
             bind = getattr(w, "bind_document_source", None)
@@ -1253,15 +1264,27 @@ class MainWindow(QMainWindow):
             self._close_tab(idx)
 
     def _save_current_tool(self):
-        """Ctrl+S: save pipeline result, or run current tool."""
-        vid = id(self._viewer)
-        ps = self._pipeline_state.get(vid)
-        if ps and ps.get("temp_path"):
+        """The one Save: the top bar's button and Ctrl+S. It never runs a
+        tool. In order:
+
+        1. the active tab has a result not saved yet: the Save dialog,
+           for that tab (``_try_save_pipeline``);
+        2. the editor is open: its "Apply and save", always through the
+           Save dialog (``TabEditar.apply_and_save_as``). Before the next
+           check: the editor can hold a PDF of its own with none in the tab;
+        3. the active tab has no document: the status bar says to open one;
+        4. otherwise the status bar says there is nothing to save.
+
+        A box would interrupt a click on a button that is always on, so 3
+        and 4 use the status bar, as the editor does for its own two."""
+        if self._viewer_has_unsaved():
             self._try_save_pipeline()
-        elif self._current_tool >= 0:
-            w = self.stack.widget(self._current_tool)
-            if hasattr(w, '_run'):
-                w._run()
+        elif self._current_tool == self._edit_tool_idx():
+            self.stack.widget(self._current_tool).apply_and_save_as()
+        elif self._active_document() is None:
+            self._sb.showMessage(t("msg.open_pdf_first"))
+        else:
+            self._sb.showMessage(t("pipeline.nothing_to_save"))
 
     # ── Pipeline ─────────────────────────────────────────────────────────
     def _pipeline_entry(self, viewer, tool: str) -> dict:
@@ -1402,15 +1425,22 @@ class MainWindow(QMainWindow):
         idx = self._viewer_stack.indexOf(viewer)
         self._tab_bar.setTabText(idx, os.path.basename(path))
         self._tab_bar.setTabToolTip(idx, path)
+        # Before the cleanup, which deletes the result: an editor opened on
+        # it was left there, and its next save went into the temp folder
+        # (on Windows, holding the file open, it kept it from the cleanup)
+        # or, with the file gone, said to open a PDF with one open.
+        self.stack.widget(self._edit_tool_idx()).follow_saved_copy(
+            ps["temp_path"], path)
         # Cleanup pipeline state
         self._cleanup_pipeline(vid)
         self._sb.showMessage(t("pipeline.saved"))
         return True
 
     def _try_save_pipeline(self, viewer=None) -> bool:
-        """``_save_pipeline`` for a gesture of the user's (the toast's
-        button, Ctrl+S, Save in a close prompt): a write that fails is shown
-        through ``show_error``, not left to ``sys.excepthook`` as an
+        """``_save_pipeline`` for a gesture of the user's (the top bar's
+        Save and Ctrl+S, through ``_save_current_tool``, and Save in a close
+        prompt): a write that fails is shown through ``show_error``, not
+        left to ``sys.excepthook`` as an
         unexpected error, and False comes back. ``_save_pipeline`` raises
         before it touches the result, so the tab keeps it to try again."""
         try:
@@ -1884,6 +1914,7 @@ class MainWindow(QMainWindow):
         self._sidebar_toggle_btn.setIcon(
             self._ico_bars if self._sidebar_collapsed else self._ico_times)
         self._open_pdf_btn.setIcon(qta.icon("fa5s.folder-open", color=bar_color))
+        self._save_btn.setIcon(qta.icon("fa5s.save", color=bar_color))
         # (recent button removed)
         self._toc_top_btn.setIcon(qta.icon("fa5s.bookmark", color=bar_color))
         self._night_top_btn.setIcon(qta.icon("fa5s.moon", color=bar_color))
