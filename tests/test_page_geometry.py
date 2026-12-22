@@ -26,6 +26,7 @@ from app.page_geometry import (
     UnsupportedPageGeometry,
     UserUnitUnsupported,
     annot_rect_to_visible,
+    right_angle_rotation,
 )
 from app.page_write import preserve_rotate_keys, rotation_zero
 
@@ -220,6 +221,85 @@ def test_raw_rotate_that_page_rotation_does_not_report_is_refused():
 def test_page_rect_that_disagrees_with_the_boxes_is_refused(rect, crop):
     with pytest.raises(UnsupportedPageGeometry):
         PageGeometry.from_page(_StubPage(rect, crop))
+
+
+# ── right_angle_rotation: the rotation alone, as from_page reads it ──────
+
+def _refused(read, page):
+    with pytest.raises(UnsupportedPageGeometry) as info:
+        read(page)
+    return info.value.page_index, info.value.reason
+
+
+_REFUSED_PAGES = {
+    "45": lambda: raw_rotate_doc("45")[0],
+    "135": lambda: raw_rotate_doc("135")[0],
+    "-45": lambda: raw_rotate_doc("-45")[0],
+    "90.5": lambda: raw_rotate_doc("90.5")[0],
+    "/Ninety": lambda: raw_rotate_doc("/Ninety")[0],
+    "inherited 45": lambda: inherited_rotate_doc("45")[0][0],
+    "indirect 45": lambda: indirect_value_doc("Rotate", "45")[0],
+    "45 agreed": lambda: _StubPage((0, 0, 600, 800), rotate=45, rotation=45),
+    "90 read as 0": lambda: _StubPage((0, 0, 800, 600), rotate=90, rotation=0),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_REFUSED_PAGES))
+def test_right_angle_rotation_refuses_with_the_reasons_of_from_page(case):
+    page = _REFUSED_PAGES[case]()
+    assert (_refused(right_angle_rotation, page)
+            == _refused(PageGeometry.from_page, page))
+
+
+def test_right_angle_rotation_reasons():
+    assert _refused(right_angle_rotation, raw_rotate_doc("45")[0]) == (
+        0, "/Rotate 45")
+    assert _refused(right_angle_rotation, raw_rotate_doc("/Ninety")[0]) == (
+        0, "unreadable Rotate /Ninety")
+    assert _refused(right_angle_rotation, _REFUSED_PAGES["90 read as 0"]()) == (
+        0, "/Rotate 90 read as 0")
+
+
+@pytest.mark.parametrize("value, expected", [("-90", 270), ("450", 90),
+                                             ("90.0", 90), ("360", 0),
+                                             ("180", 180), ("0", 0)])
+def test_right_angle_rotation_normalises_as_from_page(value, expected):
+    page = raw_rotate_doc(value)[0]
+    assert right_angle_rotation(page) == expected
+    assert PageGeometry.from_page(page).rotation == expected
+
+
+def test_right_angle_rotation_reads_inherited_and_indirect_values():
+    doc, _pages = inherited_rotate_doc("270")
+    assert right_angle_rotation(doc[0]) == 270
+    assert right_angle_rotation(indirect_value_doc("Rotate", "90")[0]) == 90
+    blank = pymupdf.open()
+    assert right_angle_rotation(blank.new_page()) == 0
+
+
+def test_right_angle_rotation_ignores_what_a_rotation_does_not_need():
+    """from_page refuses these; a rotation does not depend on them."""
+    doc = raw_rotate_doc("90")
+    doc.xref_set_key(doc[0].xref, "UserUnit", "/Two")
+    assert right_angle_rotation(doc[0]) == 90
+    stub = _StubPage((10, 0, 610, 800))
+    assert right_angle_rotation(stub) == 0
+    for page in (doc[0], stub):
+        with pytest.raises(UnsupportedPageGeometry):
+            PageGeometry.from_page(page)
+
+
+def test_from_page_still_reads_both_keys_before_checking_either():
+    """Its reason when /Rotate and /UserUnit are both wrong is the
+    unreadable /UserUnit, as before right_angle_rotation was split out."""
+    doc = raw_rotate_doc("45")
+    doc.xref_set_key(doc[0].xref, "UserUnit", "/Two")
+    assert _refused(PageGeometry.from_page, doc[0]) == (
+        0, "unreadable UserUnit /Two")
+    doc = raw_rotate_doc("/Ninety")
+    doc.xref_set_key(doc[0].xref, "UserUnit", "/Two")
+    assert _refused(PageGeometry.from_page, doc[0]) == (
+        0, "unreadable Rotate /Ninety")
 
 
 def test_safety_errors_are_not_value_errors_and_carry_only_the_page():
