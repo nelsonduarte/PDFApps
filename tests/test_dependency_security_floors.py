@@ -10,8 +10,8 @@ with pip-audit 2.10.1: ``pypdf>=6.16.2`` reported no vulnerabilities
 
 The floor still matters because every build resolves at build time:
 the v1.15.0 binaries (build.yml run 34720950897, all four jobs) shipped
-pypdf 6.18.1, which the 6.16.2 floor admitted and which carries three of
-the advisories listed below; the v1.15.1 ones (run 38148726512) shipped
+pypdf 6.18.1, which the 6.16.2 floor admitted and which carries three
+advisories fixed in 6.19.0; the v1.15.1 ones (run 38148726512) shipped
 pypdf 6.20.0 and Pillow 12.3.0.
 
 A package may be split across lines by environment marker when its first
@@ -46,24 +46,19 @@ REQUIREMENTS = ROOT / "requirements.txt"
 #                  of every advisory OSV lists for the package,
 #                  releases OSV lists as affected that the floor must reject)
 # Measured against api.osv.dev on 2026-10-05; pillow again on
-# 2026-10-28; pypdf again on 2026-11-06; soupsieve again on 2026-11-13.
+# 2026-10-28; soupsieve again on 2026-11-13; pypdf again on 2026-12-23.
+# The pypdf entry also counts the advisories in its own repository, which
+# OSV may lack: on 2026-12-23 OSV listed none against 7.2.0 or later.
 SECURITY_FLOORS = {
-    # PYSEC-2026-4158 (fixed 6.17.0), PYSEC-2026-4153 (6.18.0),
-    # PYSEC-2026-4154 / 4155 / 4156 (6.18.1),
-    # PYSEC-2026-4157 / 4159 / 4160 (6.19.0),
-    # GHSA-39mj-jf6j-2qj3 / GHSA-7mh2-4gg2-979f (6.20.0),
-    # GHSA-9mx8-4j7g-633p / GHSA-qfv9-64jg-mh7p (6.20.1),
-    # GHSA-6vvc-x485-93v7 / GHSA-cgf9-327m-v77c / GHSA-f54x-cmq8-qg57
-    # (6.21.0), GHSA-5hx5-vpf9-5wcv (6.21.1), the three HIGH
-    # GHSA-6c7f-9265-g8fw / GHSA-jr96-gvgh-j3r4 / GHSA-gmh7-3g9r-mjh5
-    # (6.21.2), and seven more HIGH: GHSA-x3rh-gjgm-fmqc /
-    # GHSA-62m5-6wh8-28x7 / GHSA-4vqv-7265-gm2w / GHSA-42gh-23hr-vphw
-    # (6.21.3) and GHSA-mfr5-77xh-9j7h / GHSA-cggf-277g-3q54 /
-    # GHSA-5849-834g-hvw5 (6.21.4), CVE-2026-119203 to CVE-2026-119209.
+    # CVE-2026-150312 / GHSA-vxwm-8m4v-3m2w (HIGH, fixed 7.2.0). Against
+    # 7.2.0, in pypdf's repository only: GHSA-q6rc-4jr6-xr5p /
+    # GHSA-qhwx-25gm-r8w7 / GHSA-cqgj-xrgp-fjxw (7.3.1),
+    # GHSA-897p-rv66-3vvf (7.4.0), GHSA-rvrg-hgq3-7xhv (7.4.1) and
+    # GHSA-rv89-cpj4-746j (7.4.2).
     "pypdf": (
-        "6.21.4",
-        ("6.16.2", "6.17.0", "6.18.0", "6.18.1", "6.19.0", "6.20.0",
-         "6.20.1", "6.21.0", "6.21.1", "6.21.2", "6.21.3"),
+        "7.4.2",
+        ("6.21.4", "7.0.0", "7.0.1", "7.1.0", "7.1.1", "7.2.0", "7.3.0",
+         "7.3.1", "7.4.0", "7.4.1"),
     ),
     # 59 advisories against 12.3.0 (85 against 12.2.0), five CRITICAL,
     # every one fixed in 13.0.0.
