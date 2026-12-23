@@ -63,6 +63,7 @@ _unused_app = QApplication.instance() or QApplication([])
 
 import pymupdf
 
+from app.base import BasePage
 from app.tools.compress import TabComprimir
 from app.tools.convert import TabConverter
 from app.tools.import_pdf import TabImport
@@ -734,6 +735,63 @@ def test_dispose_finds_the_relay_it_has_to_drop(parent):
     assert seen.done == ["ok"]
     names = [type(child).__name__ for child in parent.findChildren(QObject)]
     assert _relays(parent), f"no relay among {names}"
+
+
+# -- the app ends before the task --------------------------------------------
+
+
+@pytest.mark.parametrize("exc", [None, ValueError("boom")],
+                         ids=["finished", "error"])
+def test_an_abandoned_task_tells_nobody_and_leaves_no_thread(parent, exc,
+                                                             capsys):
+    """The window is closed and the process ends next: no handler to open a
+    box, and no thread still on its way out, which could crash that end."""
+    dlg = _spy(parent)
+    seen = _Handlers(dlg)
+    runner = _Scripted(exc=exc)
+    thread = _start(parent, runner, dlg, seen.on_done, seen.on_error)
+    runner.abandoned = True
+    stopped = []
+
+    def _slowly():
+        time.sleep(0.5)
+        stopped.append(True)
+
+    thread.finished.connect(_slowly, Qt.ConnectionType.DirectConnection)
+    # The relay's own events and no more: the loop would also delete the
+    # thread, and that waits for it.
+    relay, = _relays(parent)
+    QCoreApplication.sendPostedEvents(relay)
+
+    assert ("reset",) in dlg.log, "the end of the task was not delivered"
+    assert stopped == [True]
+    assert seen.done == [] and seen.errors == []
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("runner_attr, thread_attr",
+                         [("_bg_runner", "_bg_thread"),
+                          ("_runner", "_runner_thread")],
+                         ids=["run_background", "compress_and_ocr"])
+def test_a_task_that_outlasts_the_wait_tells_nobody(parent, runner_attr,
+                                                    thread_attr):
+    """Wherever its page keeps it: Compress and OCR have attributes of their
+    own, and a box of theirs would keep the app running with no window too."""
+    page = BasePage("fa5s.file", "t", "d", "a", lambda *_: None)
+    page.setParent(parent)
+    dlg = _spy(parent)
+    runner, seen = _Stepped([]), _Handlers(dlg)
+    seen.thread = run_task(page, runner, dlg, seen.on_done, seen.on_error)
+    setattr(page, runner_attr, runner)
+    setattr(page, thread_attr, seen.thread)
+    runner.wait_for_step()
+
+    # The worker does not look at the cancel, and ends only when told to.
+    page.wait_for_workers(timeout_ms=50)
+    runner.go_on.release()
+    _pump_until(lambda: _thread_gone(seen.thread), "the worker thread to stop")
+
+    assert seen.done == [] and seen.errors == []
 
 
 # -- the real tools ----------------------------------------------------------

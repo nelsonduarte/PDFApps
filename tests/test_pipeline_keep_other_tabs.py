@@ -6,10 +6,8 @@ result was saved or discarded (Ctrl+S, the toast's button, Save or Discard
 when closing a tab). The results the other tabs had not saved yet went
 with them, and those tabs stayed marked unsaved on a deleted file. The
 cleanup now waits for the last result: the last save or discard, closing
-the window, the self-update's restart. On Windows it cannot delete a file
-a viewer still has open, and closing a tab or the window cleans up before
-the viewers close their documents, so there the dirs of the results
-discarded last stay behind (an older defect, not changed here).
+the window, the self-update's restart. What it does then with a file
+something still has open is in test_pipeline_leftovers.
 
 E: a result's name comes from its input's, and every result of a page sat
 straight in the page's dir, so in one tool two tabs whose inputs share a
@@ -69,9 +67,8 @@ from app.tools.rotate import TabRotar
 @pytest.fixture(autouse=True)
 def _page_dirs_in_the_tests_folder(monkeypatch, tmp_path):
     """A page makes its dir with ``mkdtemp`` and no ``dir``, so in
-    ``tempfile.gettempdir()``: here, the test's own folder. On Windows the
-    viewers hold the result of a real run open past ``_close_window``, and
-    its dir stayed in the user's TEMP after every run."""
+    ``tempfile.gettempdir()``: here, the test's own folder, not the user's
+    TEMP."""
     folder = tmp_path / "temp ç"
     folder.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(folder))
@@ -274,8 +271,7 @@ def test_closing_the_window_with_discard_deletes_the_pipeline_dirs(
     last one the dirs go. It does not tell the guard in
     ``_cleanup_pipeline`` apart (every result goes here); it pins the
     teardown in ``closeEvent``, which the other tests here leave to
-    ``_close_window``. It is the one test that fails when ``closeEvent``
-    stops cleaning up (measured on the whole suite on Windows)."""
+    ``_close_window``."""
     r = two_results
     asked = _answer_close_prompt(monkeypatch, "Discard")
 
@@ -296,9 +292,8 @@ def test_the_update_restart_after_discard_deletes_the_pipeline_dirs(
 
     Like K6 it does not tell the guard apart. On Windows, where the
     POSIX-only update tests are skipped, it is the one test that fails
-    when ``_prepare_update_restart`` stops cleaning up, or when a file
-    that is gone gets the stamp None instead of ``_RESULT_GONE``
-    (measured on the whole suite)."""
+    when a file that is gone gets the stamp None instead of
+    ``_RESULT_GONE`` (measured on the whole suite)."""
     r = two_results
     os.remove(r.first_temp)
     asked = _answer_close_prompt(monkeypatch, "Discard")

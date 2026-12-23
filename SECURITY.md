@@ -42,9 +42,11 @@ PDFApps is a desktop application that runs entirely offline. The main attack sur
 
 ## Known limitations
 
-### Decrypted temporary copies after an abrupt exit while compressing
+### Decrypted temporary copies left by Compress after closing or an abrupt exit
 
 To compress an encrypted PDF, the Compress tool works on decrypted temporary copies. All of them, Ghostscript's own scratch files included, are made in one folder per operation, `pdfapps-compress-*`, inside the system's temporary folder (`%TEMP%` on Windows, usually `/tmp` on Linux). The folder is deleted when the operation ends, whether it succeeds, fails or is cancelled, provided that nothing is still using it. On a cancel, and when Ghostscript runs past its time limit, Ghostscript is told to stop and given a few seconds to exit; a Ghostscript still running after that can keep the folder from being deleted (measured with a stand-in that outlived the request). The folder then stays, with what Ghostscript writes in it, and the only sign of it is a warning naming the folder in the application's log, `pdfapps.log`, next to the settings file. If the application dies abruptly in the middle of it (killed process, power loss), the folder and the copies in it stay there, and the next start does not remove them. If Ghostscript is running at that moment, it is not stopped with the application: it carries on and finishes its copy in the same folder.
+
+Closing the application normally while Compress is working can leave the folder too. Compress is told to stop and given about 2 seconds; a step that takes longer ends with the application, before the folder is deleted. The next start does not remove it, and the log does not say so (measured on Windows and Linux).
 
 Who else can open that folder:
 
@@ -59,4 +61,23 @@ Measured on Windows 11 and Ubuntu 26.04 with Python 3.14, the version the Window
 
 The `pdfapps-compress-*` folder is new in version 1.15.3. Up to version 1.15.2, Compress made its temporary files directly in the system's temporary folder, one loose file per pass, decrypted copies of an encrypted source included. On Linux, the copy saved by PyMuPDF was measured with mode 0644, readable by other users; on Windows, the files inherited the access list of `%TEMP%`.
 
-This limit is accepted for version 1.15.3. A later version is meant to remove these folders at startup. Until then, after such an exit, delete the `pdfapps-compress-*` folders in the temporary folder by hand.
+This limit is accepted for version 1.15.3. A later version is meant to remove these folders at startup. Until then, after such an exit or close, delete the `pdfapps-compress-*` folders in the temporary folder by hand.
+
+### Unsaved results left in the temporary folder
+
+This describes version 1.15.4; what was different before is at the end.
+
+Until you save it, a tool's result is a file in a `pdfapps_*` folder inside the system's temporary folder (`%TEMP%` on Windows, `$TMPDIR` on macOS, usually `/tmp` on Linux). In a copy installed from the Microsoft Store or the Snap, that may be a private folder; this was not measured. Made from an encrypted PDF, the result can be a decrypted copy. These folders are deleted once no tab has an unsaved result left, and at the latest when the application closes. A result open in the editor with edits not applied yet stays until the editor leaves it or the application closes. A folder can still be there after that in these cases:
+
+- **Something still has the file open**, usually another program, and Windows refuses to delete it. The application tries again, the last time when it closes.
+- **On Windows, a tool is still working when the application closes**, or a page of the result is still being drawn, and does not finish within the few seconds it is given. What is still open then stays: the file being written or drawn and, with some tools, the one being read. Compress also has a work folder of its own, which can stay on Linux as well: see the section above.
+- **You saved a file of your own in the folder.** Split, OCR, Convert and Merge can suggest it for their output when the open document is an unsaved result. Save elsewhere: the folder is normally deleted with everything in it, and only in some cases, such as a file open in PDFApps at that moment, is your file left there.
+- **The application dies abruptly** (killed process, power loss) **or restarts to change the language**. The next start does not remove the folder.
+
+In the first two cases, `pdfapps.log` has a line naming the folder.
+
+The folder is made in the same way as the one Compress uses, so the table above should apply to it; this folder was not measured separately.
+
+Up to version 1.15.3, a folder that could not be deleted at once was not tried again, and the log said nothing. On Windows this also happened when the application itself still had the file open: when a result was discarded by closing its tab or the application (measured in 1.15.2 and 1.15.3), and when it was saved while the editor had it open (measured in 1.15.3).
+
+To remove what was left, close PDFApps and look inside each `pdfapps_*` folder in the temporary folder. Copy anything you want to keep, such as an unsaved result or a file you saved there, to another place, and then delete the folders.

@@ -941,6 +941,21 @@ class PdfViewerPanel(QWidget):
 
         painter.end()
 
+    def release_document(self, join_ms: int = 0) -> None:
+        """Close the file, which the window is about to delete: Windows
+        refuses to delete one still open.
+
+        A page render has the file open as well, on a thread of its own.
+        Those still queued are dropped, and those running are waited for,
+        ``join_ms`` at most; the thumbnails' ones as ``load`` waits for
+        them. What the panel shows, ``current_path`` included, is left for
+        the caller to reset, or to close."""
+        self._thumbnails.clear()
+        self._canvas.close_doc()
+        self._pymupdf_doc = None
+        self._canvas._pool.clear()
+        self._canvas._pool.waitForDone(join_ms)
+
     # ── Password lifecycle ──────────────────────────────────────────────
     def _clear_pdf_password(self) -> None:
         """Best-effort wipe of the cached PDF password (R5/D2).

@@ -137,6 +137,16 @@ def _pin_language() -> None:
     i18n._LANG = "en"
 
 
+def _no_leftover_retries() -> None:
+    # A window a test leaves open would try again to delete a pipeline temp
+    # folder seconds later, inside another test: a delete, and a warning in
+    # that test's caplog. The tests of the retries set their own delays
+    # (test_pipeline_leftovers). A plain assignment, as above.
+    from app import constants
+
+    constants.PIPELINE_RETRY_MS = ()
+
+
 # ── 1. what has to be read before the environment changes ──
 
 _ORIG_USER_BASE = site.getuserbase()
@@ -257,10 +267,11 @@ try:
     _QTA_FONTS_MISSING_AT_START = tuple(
         f for f in _QTA_FONTS if not (_USER_FONTS / f).is_file())
 
-    # ── 9. fail closed, then pin the language ──
+    # ── 9. fail closed, then pin the language and stop the retries ──
 
     _fail_closed()
     _pin_language()
+    _no_leftover_retries()
 except BaseException:
     shutil.rmtree(_ROOT, ignore_errors=True)
     raise

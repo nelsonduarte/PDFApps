@@ -626,8 +626,7 @@ def test_a_result_for_a_closed_tab_is_dropped(env, monkeypatch, qtbot):
         assert _same(tab_a.current_path(), env.a)
         assert win._tab_bar.count() == 1
         assert win._tab_bar.tabText(0) == Path(env.a).name
-        # Nothing else would delete it: the window's close cleans the temp
-        # folders up only when a tab still has a result.
+        # Now, not at the next cleanup, which may be the window's close.
         assert not os.path.exists(path)
         assert not os.path.exists(os.path.dirname(path))
         assert os.path.isdir(rotate._pipeline_tmp_dir)

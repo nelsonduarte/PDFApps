@@ -48,6 +48,9 @@ class TaskRunner(QObject):
     def __init__(self):
         super().__init__()
         self._cancelled = False
+        # The app is ending and has stopped waiting for this task
+        # (BasePage.wait_for_workers): run_task tells nobody how it ended.
+        self.abandoned = False
 
     def cancel(self) -> None:
         # NOT a @Slot: cross-thread signal→slot would queue this on the
@@ -166,9 +169,13 @@ def run_task(parent, runner: TaskRunner, progress_dlg,
             progress_dlg.reset()
         except RuntimeError:
             pass  # dialog destroyed (e.g. user closed window)
-        if handler is not None:
+        if handler is not None and not runner.abandoned:
             handler(arg)
         thread.quit()
+        if runner.abandoned:
+            # The process ends next. With this thread still on its way out
+            # it could crash there (measured on Linux).
+            thread.wait(2000)
 
     # Pin the queued slots to a QObject parented on the main thread.
     # Without this, PySide6 connects worker signals to plain Python
