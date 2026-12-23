@@ -789,14 +789,17 @@ def test_a_removed_work_folder_is_not_reported(tmp_path, temp_root, no_gs,
 def _gs_reports_its_temp_dir(record: Path, temp_root: Path) -> str:
     """Ghostscript stand-in: copies the input, says where its scratch files
     would go and leaves one there, as a terminated gs does. Only under
-    *temp_root*, so that code sending it elsewhere leaks nothing."""
+    *temp_root*, so that code sending it elsewhere leaks nothing. The record
+    gets its name last: once a test sees it, it is whole and the scratch file
+    is written."""
     return f"""
 import json, os, shutil, tempfile, time
 args = sys.argv[1:]
 out = next(a for a in args if a.startswith("-sOutputFile="))[13:]
 shutil.copyfile(args[-1], out)
 where = os.path.realpath(tempfile.gettempdir())
-with open({str(record)!r}, "w", encoding="utf-8") as fh:
+record = {str(record)!r}
+with open(record + ".part", "w", encoding="utf-8") as fh:
     json.dump({{"gettempdir": where,
                "env": {{k: os.path.realpath(os.environ[k])
                         for k in ("TMPDIR", "TEMP", "TMP")
@@ -805,17 +808,22 @@ if where.startswith(os.path.realpath({str(temp_root)!r}) + os.sep):
     fd, _ = tempfile.mkstemp(prefix="gs_")
     os.write(fd, b"scratch")
     os.close(fd)
+os.replace(record + ".part", record)
 time.sleep(0.5)
 """
 
 
-# Saves a copy, then stays long enough for Cancel to be polled during it.
+# Saves a copy, then stays long enough for Cancel to be polled during it. The
+# copy gets its name once closed: in a venv on Windows the process killed is
+# python's launcher, the python below it dies a little later, and a file still
+# open there keeps the work folder from being deleted.
 _CHILD_COPIES_SLOWLY = """
 import json, os, time, pymupdf
 job = json.loads(sys.stdin.buffer.read())
 doc = pymupdf.open(job['src'])
-doc.save(job['dst'])
+doc.save(job['dst'] + '.part')
 doc.close()
+os.replace(job['dst'] + '.part', job['dst'])
 time.sleep(0.5)
 os._exit(0)
 """

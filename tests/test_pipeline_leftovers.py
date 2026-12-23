@@ -31,7 +31,7 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,10 +42,8 @@ from test_no_hidden_temp_next_to_output import _make_form_pdf
 from test_overwrite_characterization import (  # noqa: F401
     SPECS,
     _add_note,
-    _make_pdf,
     _nav_item,
     _open_tool_on,
-    _run,
     _same,
     _window,
     env,
@@ -78,21 +76,16 @@ WIN = sys.platform == "win32"
 
 @pytest.fixture(params=["os", "simulated"])
 def hold(request, monkeypatch):
-    """``hold(path)`` keeps ``path`` from being deleted, as another program
-    with it open does on Windows, until the function it returns is called."""
+    """``with hold(path):`` keeps ``path`` from being deleted meanwhile, as
+    another program with it open does on Windows."""
     if request.param == "os":
         if not WIN:
             pytest.skip("only Windows refuses to delete an open file")
-        handles = []
 
         def hold(path):
-            handles.append(open(path, "rb"))
-            return handles[-1].close
+            return open(path, "rb")
 
-        yield hold
-        for handle in handles:
-            handle.close()
-        return
+        return hold
     held = set()
 
     def refusing(real):
@@ -107,11 +100,15 @@ def hold(request, monkeypatch):
     monkeypatch.setattr(os, "remove", refusing(os.remove))
     monkeypatch.setattr(os, "unlink", refusing(os.unlink))
 
+    @contextmanager
     def hold(path):
         held.add(os.path.basename(path))
-        return lambda: held.discard(os.path.basename(path))
+        try:
+            yield
+        finally:
+            held.discard(os.path.basename(path))
 
-    yield hold
+    return hold
 
 
 @pytest.fixture
@@ -129,7 +126,8 @@ def _discard(win, monkeypatch, how: str) -> None:
     """Close every tab, or the window, and answer Discard."""
     prompts = _answer_close_prompt(monkeypatch, "Discard")
     if how == "window":
-        assert win.close() is True
+        closed = win.close()
+        assert closed is True
     else:
         for _ in range(win._tab_bar.count()):
             win._close_tab(0)
@@ -174,12 +172,11 @@ def test_the_results_go_with_their_folders(root):
 
 def test_a_held_result_is_left_to_try_again(root, hold):
     held, free = _made(root, "preso ç.pdf"), _made(root, "livre ç.pdf")
-    release = hold(held)
 
-    assert delete_pipeline_results(str(root), [held, free]) is False
-    assert os.path.isfile(held) and not os.path.exists(os.path.dirname(free))
+    with hold(held):
+        assert delete_pipeline_results(str(root), [held, free]) is False
+        assert os.path.isfile(held) and not os.path.exists(os.path.dirname(free))
 
-    release()
     assert delete_pipeline_results(str(root), [held, free]) is True
     assert not root.exists()
 
@@ -296,13 +293,12 @@ def service(qtbot):
 def test_a_held_folder_goes_once_it_is_free(root, hold, retries, service, qtbot,
                                             caplog):
     result = _made(root, "segredo ç.pdf")
-    release = hold(result)
     service.leftovers.add(str(root), [result])
     with caplog.at_level(logging.INFO, "pdfapps"):
-        service.leftovers.sweep()
-        assert service.leftovers.folders() == [str(root)]
+        with hold(result):
+            service.leftovers.sweep()
+            assert service.leftovers.folders() == [str(root)]
 
-        release()
         qtbot.waitUntil(lambda: not root.exists(), timeout=3000)
 
     assert service.leftovers.folders() == []
@@ -314,21 +310,20 @@ def test_a_held_folder_goes_once_it_is_free(root, hold, retries, service, qtbot,
 def test_the_tries_end_and_the_next_cleanup_starts_them_again(
         root, hold, retries, service, monkeypatch, qtbot):
     result = _made(root)
-    release = hold(result)
     tries = []
     real = delete_pipeline_results
     monkeypatch.setattr("app.pipeline_leftovers.delete_pipeline_results",
                         lambda *a: tries.append(a) or real(*a))
     service.leftovers.add(str(root), [result])
 
-    service.leftovers.sweep()
-    qtbot.wait(500)
-    assert len(tries) == 1 + len(constants.PIPELINE_RETRY_MS)
-    assert not service.leftovers._timer.isActive()
-    assert os.path.isfile(result)
+    with hold(result):
+        service.leftovers.sweep()
+        qtbot.wait(500)
+        assert len(tries) == 1 + len(constants.PIPELINE_RETRY_MS)
+        assert not service.leftovers._timer.isActive()
+        assert os.path.isfile(result)
 
-    service.leftovers.sweep()
-    release()
+        service.leftovers.sweep()
     qtbot.waitUntil(lambda: not root.exists(), timeout=3000)
 
 
@@ -367,14 +362,13 @@ def test_nothing_goes_while_a_task_runs(root, retries, service, qtbot):
 def test_the_last_sweep_leaves_no_timer(root, hold, retries, service, qtbot,
                                         caplog):
     held = _made(root, "segredo ç.pdf")
-    release = hold(held)
     service.leftovers.add(str(root), [held])
-    service.leftovers.sweep()
-    assert service.leftovers._timer.isActive()
+    with hold(held):
+        service.leftovers.sweep()
+        assert service.leftovers._timer.isActive()
 
-    with caplog.at_level(logging.WARNING, "pdfapps"):
-        service.leftovers.sweep_last()
-    release()
+        with caplog.at_level(logging.WARNING, "pdfapps"):
+            service.leftovers.sweep_last()
     qtbot.wait(200)
 
     assert os.path.isfile(held)
@@ -435,7 +429,8 @@ def test_a_run_with_no_result_leaves_no_folder_on_close(env, monkeypatch, qtbot)
         extract._make_pipeline_temp(env.a, extract.drop_out)
         assert len(_folders()) == 1
 
-        assert win.close() is True
+        closed = win.close()
+        assert closed is True
 
         assert _folders() == []
     finally:
@@ -583,7 +578,8 @@ def test_edits_keep_the_editor_on_a_discarded_result(
         assert "not deleted yet" not in caplog.text
 
         if then == "window":
-            assert win.close() is True
+            closed = win.close()
+            assert closed is True
         else:
             editor._load_pdf(env.a)
         assert _folders() == []
@@ -655,7 +651,8 @@ def test_the_result_a_newer_one_replaced(env, monkeypatch, qtbot, edited):
             assert _same(editor._doc_path, first) and os.path.isfile(first)
             assert len(editor._user_pending) == 1
             _answer_close_prompt(monkeypatch, "Discard")
-            assert win.close() is True
+            closed = win.close()
+            assert closed is True
         assert _folders() == []
     finally:
         _close(win, qtbot, env)
@@ -805,11 +802,9 @@ def test_a_result_another_program_has_open(env, monkeypatch, qtbot, hold, retrie
     try:
         win._load_and_track(env.a)
         temp = _pipeline_result(win, qtbot, env.a, env.a)
-        release = hold(temp)
-        _discard(win, monkeypatch, "last_tab")
-        assert os.path.isfile(temp)
-
-        release()
+        with hold(temp):
+            _discard(win, monkeypatch, "last_tab")
+            assert os.path.isfile(temp)
 
         qtbot.waitUntil(lambda: _folders() == [], timeout=5000)
     finally:
@@ -821,11 +816,10 @@ def test_no_try_after_the_window_is_closed(env, monkeypatch, qtbot, hold, retrie
     try:
         win._load_and_track(env.a)
         temp = _pipeline_result(win, qtbot, env.a, env.a)
-        release = hold(temp)
-        _discard(win, monkeypatch, "window")
-        assert not win._leftovers._timer.isActive()
+        with hold(temp):
+            _discard(win, monkeypatch, "window")
+            assert not win._leftovers._timer.isActive()
 
-        release()
         qtbot.wait(300)
 
         assert os.path.isfile(temp)
@@ -855,7 +849,8 @@ def test_a_file_saved_beside_a_result_outlives_the_later_tries(
         shutil.copyfile(env.b, mine)
         _discard(win, monkeypatch, "last_tab")
 
-        assert win.close() is True
+        closed = win.close()
+        assert closed is True
 
         assert not os.path.exists(temp)
         assert mine.read_bytes() == Path(env.b).read_bytes()
@@ -874,7 +869,8 @@ def test_closing_the_window_spares_a_file_saved_where_no_result_is(
         mine = Path(never_made).with_name("meu ç.pdf")
         shutil.copyfile(env.b, mine)
 
-        assert win.close() is True
+        closed = win.close()
+        assert closed is True
 
         assert mine.read_bytes() == Path(env.b).read_bytes()
     finally:
@@ -899,8 +895,7 @@ def test_a_file_saved_beside_a_result_and_open_is_not_deleted(
         mine = Path(temp).with_name("meu ç.pdf")
         shutil.copyfile(env.b, mine)
         if where == "editor":
-            editor = _reopen_editor(win, qtbot)
-            editor._load_pdf(str(mine))
+            _reopen_editor(win, qtbot)._load_pdf(str(mine))
         else:
             win._load_and_track(str(mine))
 
@@ -913,7 +908,7 @@ def test_a_file_saved_beside_a_result_and_open_is_not_deleted(
         assert mine.read_bytes() == Path(env.b).read_bytes()
         assert not os.path.exists(temp)
         if where == "editor":
-            assert _same(editor._doc_path, str(mine))
+            assert _same(win._editor._doc_path, str(mine))
     finally:
         _close(win, qtbot, env)
 
@@ -935,7 +930,8 @@ def test_a_folder_the_app_did_not_make_is_left_alone(env, monkeypatch, qtbot):
         # The first cleanup, then the leftovers' last one.
         _discard(win, monkeypatch, "last_tab")
         assert win._leftovers.folders() != []
-        assert win.close() is True
+        closed = win.close()
+        assert closed is True
 
         assert _folders() == [str(mine.parents[1])]
         assert mine.read_bytes() == Path(env.b).read_bytes()
@@ -1040,7 +1036,8 @@ def test_closing_the_window_on_a_task_that_outlasts_the_wait(
         if first == "saved":
             _dialogs(monkeypatch, str(env.tmp / "primeiro ç.pdf"))
             assert s.win._save_pipeline() is True
-            assert s.win.close() is True
+            closed = s.win.close()
+            assert closed is True
         else:
             _discard(s.win, monkeypatch, "window")
     assert s.page.has_running_workers()
