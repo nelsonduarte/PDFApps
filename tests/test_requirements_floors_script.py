@@ -70,7 +70,7 @@ def test_the_real_requirements_pin_every_line(tmp_path):
         if ln
     ]
     assert len(pins) == len(lines)
-    assert "pypdf==6.21.4" in pins
+    assert "pypdf==7.4.2" in pins
     assert 'pillow==13.0.0; python_version >= "3.11"' in pins
     assert 'pillow==12.3.0; python_version < "3.11"' in pins
     assert 'soupsieve==4.0.0; python_full_version >= "3.11.5"' in pins

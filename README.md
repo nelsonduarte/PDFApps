@@ -176,7 +176,7 @@ python -m PyInstaller --clean installer.spec
 | ---------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------- |
 | GUI              | [PySide6](https://doc.qt.io/qtforpython/) (Qt 6)                                                                | 6.11.1 (below 6.12)               |
 | PDF rendering    | [PyMuPDF](https://pymupdf.readthedocs.io/)                                                                      | 1.28.2 (below 2)                  |
-| PDF manipulation | [pypdf](https://pypdf.readthedocs.io/)                                                                          | 6.21.4 (below 7)                  |
+| PDF manipulation | [pypdf](https://pypdf.readthedocs.io/)                                                                          | 7.4.2                             |
 | OCR              | [Tesseract](https://github.com/tesseract-ocr/tesseract) + [pytesseract](https://github.com/madmaze/pytesseract) | pytesseract 0.3.13                |
 | DOCX export      | [python-docx](https://python-docx.readthedocs.io/)                                                              | 1.2.0                             |
 | Image processing | [Pillow](https://python-pillow.org/)                                                                            | 13.0.0 (12.3.0 below Python 3.11) |
