@@ -2,9 +2,12 @@
 
 import contextlib
 import os
+import time
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, Qt, QSize, QTimer
+from PySide6.QtCore import (
+    QEvent, QItemSelectionModel, Qt, QSize, QThreadPool, QTimer,
+)
 from PySide6.QtGui import QIcon
 from shiboken6 import isValid
 from PySide6.QtWidgets import (
@@ -22,7 +25,8 @@ from app._subprocess_env import is_bootloader_var
 from app.constants import ACCENT, TEXT_PRI, TEXT_SEC, _LQ, DESKTOP, BORDER
 from app.constants import TOOL_PANEL_MIN_WIDTH
 from app.i18n import t, set_language, get_language, add_recent_file
-from app.pdf_io import remove_pipeline_result
+from app.pdf_io import is_inside, remove_pipeline_result, resolves_to_any
+from app.pipeline_leftovers import PipelineLeftovers
 from app.styles import STYLE, STYLE_LIGHT
 from app.utils import ask_save_path, resource_path, show_error, _make_palette
 from app.widgets import DropFileEdit
@@ -49,6 +53,11 @@ from app.tools.nup import TabNUp
 # Stamp of a result whose file is gone (MainWindow._work_at_risk). Not None:
 # None is a result whose stat failed otherwise, which may still be there.
 _RESULT_GONE = "gone"
+
+# How long closing the window waits for page renders that have a pipeline
+# result open, in all (MainWindow._close_pipeline_files). Not measured. The
+# thumbnails' workers have a limit of their own.
+_CLOSE_JOIN_MS = 3000
 
 
 @dataclass(frozen=True)
@@ -547,6 +556,10 @@ class MainWindow(QMainWindow):
         # Per-viewer pipeline state: {viewer_id: {original_path, temp_path,
         # tools}}; "tools" is optional (see _pipeline_entry).
         self._pipeline_state: dict[int, dict] = {}
+        # Pages' temp folders that could not be deleted when their time came.
+        self._leftovers = PipelineLeftovers(
+            self._pipeline_files_in_use, self._has_running_task, self)
+        self._editor.document_changed.connect(self._leftovers.sweep)
         # Set by _confirm_update_restart: the work the user agreed to lose.
         self._update_agreed_loss = None
 
@@ -681,6 +694,12 @@ class MainWindow(QMainWindow):
             if ans == QMessageBox.StandardButton.Save:
                 self._try_save_pipeline(viewer)
                 return  # save_pipeline reloads, don't close
+        # Before the cleanup, which deletes the file this tab still shows.
+        # The editor may be on it too, and stays there with edits not applied.
+        viewer.release_document()
+        if self._viewer_has_unsaved(viewer):
+            self._editor.release_working_copy(
+                self._pipeline_state[id(viewer)]["temp_path"])
         self._cleanup_pipeline(id(viewer))
         if self._tab_bar.count() <= 1:
             # Last tab — close document and reset to placeholder
@@ -779,6 +798,10 @@ class MainWindow(QMainWindow):
 
     def _edit_tool_idx(self) -> int:
         return next(i for i, (_, __, cls) in enumerate(NAV_ITEMS) if cls is TabEditar)
+
+    @property
+    def _editor(self) -> TabEditar:
+        return self.stack.widget(self._edit_tool_idx())
 
     def _setup_zoom_bar(self, active: bool, canvas=None):
         self._zoom_widget.setVisible(active)
@@ -1304,11 +1327,23 @@ class MainWindow(QMainWindow):
         tab is the viewer's own, found with ``indexOf``: not the current
         one, which may be another by the time the result arrives."""
         ps = self._pipeline_state[id(viewer)]
+        replaced = ps.get("temp_path")
         ps["temp_path"] = path
+        # Told now, not when the editor opens the result: it can keep it
+        # open after the tab, and this state with it, is gone.
+        self._editor.note_result_original(path, ps["original_path"])
+        editor_left = False
+        if replaced and self._editor._doc_path:
+            # No tab shows it from here on, and the last save deletes it.
+            self._editor.release_working_copy(replaced)
+            editor_left = not self._editor._doc_path
         # Reload the viewer with the pipeline result. track=False keeps the
         # temporary pipeline file out of the recent-files list (it would
         # otherwise show up until the lexists filter self-heals it).
         viewer.load(path, track=False)
+        if editor_left and self._current_tool == self._edit_tool_idx():
+            # On screen: on to what the tab shows, as when it was opened.
+            self._try_auto_load(self._current_tool)
         # Mark tab as dirty
         idx = self._viewer_stack.indexOf(viewer)
         orig_name = os.path.basename(ps["original_path"])
@@ -1317,10 +1352,9 @@ class MainWindow(QMainWindow):
 
     def _on_rotation_done(self, result) -> None:
         """Rotate made a new working copy for ``result.viewer``'s tab. A
-        tab closed since the click gets nothing, and the copy is deleted:
-        nothing else would (the window's close deletes the temp folders
-        only when a tab still has a result), and made from an encrypted
-        PDF it is a decrypted copy."""
+        tab closed since the click gets nothing, and the copy is deleted
+        now, not left for the next cleanup or the window's close: made from
+        an encrypted PDF it is a decrypted copy."""
         viewer = result.viewer
         if not any(v is viewer for v in self._viewers) or not isValid(viewer):
             self._discard_rotation_result(result.path)
@@ -1452,8 +1486,8 @@ class MainWindow(QMainWindow):
     def _cleanup_pipeline(self, viewer_id: int):
         """Drop a viewer's pipeline state. When it had some, and no tab in
         ``self._viewers`` is still marked unsaved, the tool pages' temp
-        dirs go too. A tab marked unsaved on a file that is gone
-        (``_RESULT_GONE``) keeps them as well.
+        dirs go too (``_delete_tool_folders``). A tab marked unsaved on a
+        file that is gone (``_RESULT_GONE``) keeps them as well.
 
         A tool page keeps one temp dir for the results it makes in every
         tab, so deleting the dirs when one tab's result was saved or
@@ -1467,12 +1501,95 @@ class MainWindow(QMainWindow):
             return
         if any(self._viewer_has_unsaved(v) for v in self._viewers):
             return
-        # Cleanup temp dirs from all tools
+        self._delete_tool_folders()
+
+    def _delete_tool_folders(self, only_results: bool = False) -> None:
+        """Delete every tool page's temp folder, whole, or with
+        ``only_results`` only what the pages made there (``_leftovers``).
+        For when no tab has a result to save any more: this does not ask.
+
+        A page with a task still running may be writing in its folder: the
+        progress dialog closes at 100 %, before the file is written, and on
+        Cancel, before the task ends, and the window can be used meanwhile.
+        That folder goes to ``_leftovers``, which deletes the results only.
+        So does one that would not go, one with a result the editor is on
+        with edits not applied yet, and one with a file of the user's open
+        in the window.
+        """
         from app.base import BasePage
         for i in range(self.stack.count()):
-            w = self.stack.widget(i)
-            if isinstance(w, BasePage):
-                w.cleanup_pipeline()
+            page = self.stack.widget(i)
+            if not isinstance(page, BasePage):
+                continue
+            folder, results = page._pipeline_tmp_dir, page._pipeline_results
+            if not folder:
+                continue
+            if (only_results or page.has_running_workers()
+                    or not self._editor.release_working_copy(*results)
+                    or self._users_file_open_in(folder, results)):
+                left = page.give_up_pipeline()
+            else:
+                left = page.cleanup_pipeline()
+            if left:
+                self._leftovers.add(*left)
+        self._leftovers.sweep()
+
+    def _users_file_open_in(self, folder: str, results: list[str]) -> bool:
+        """Does a tab or the editor show a file in ``folder`` that is none
+        of ``results``: one the user saved there, by hand or with a tool
+        outside the pipeline?"""
+        shown = [v.current_path() for v in self._viewers if isValid(v)]
+        return any(p and is_inside(p, folder)
+                   and not resolves_to_any(p, results)
+                   for p in [*shown, self._editor._doc_path])
+
+    def _made_results(self) -> list[str]:
+        """Every pipeline result not deleted yet: the tool pages' and those
+        in ``_leftovers``."""
+        from app.base import BasePage
+        pages = (self.stack.widget(i) for i in range(self.stack.count()))
+        return [r for p in pages if isinstance(p, BasePage)
+                for r in p._pipeline_results] + self._leftovers.results()
+
+    def _close_pipeline_files(self) -> None:
+        """For ``closeEvent``: close whatever the window has open of the
+        pipeline results, which go next; the editor even with edits not
+        applied, as the app is ending. Page renders already running have
+        the file open too, and are waited for, ``_CLOSE_JOIN_MS`` at most
+        in all, not counting the thumbnails' workers, which have a limit of
+        their own (``_stop_all_workers``). With no result it does nothing,
+        and the close waits for no render."""
+        results = self._made_results()
+        if not results:
+            return
+        self._editor.release_working_copy(*results, force=True)
+        # The presentation is a window of its own, with the file open for as
+        # long as it lives, which can be longer than this one.
+        presentation = getattr(self, "_presentation", None)
+        if (presentation is not None and isValid(presentation)
+                and resolves_to_any(presentation._path, results)):
+            presentation.close()
+        deadline = time.monotonic() + _CLOSE_JOIN_MS / 1000
+
+        def left_ms() -> int:
+            return max(0, int((deadline - time.monotonic()) * 1000))
+
+        for v in self._viewers:
+            if isValid(v):
+                v.release_document(left_ms())
+        # The editor's renders, the only ones there.
+        pool = QThreadPool.globalInstance()
+        pool.clear()
+        pool.waitForDone(left_ms())
+
+    def _pipeline_files_in_use(self) -> list[str]:
+        """What ``_leftovers`` must not delete: the results the tabs have not
+        saved, and the editor's document, edited or not. Not every file a
+        tab shows, unlike ``_discard_rotation_result``: a tab is off its
+        result once that is saved or discarded, before the cleanup."""
+        unsaved = [self._pipeline_state[id(v)]["temp_path"]
+                   for v in self._viewers if self._viewer_has_unsaved(v)]
+        return unsaved + [self._editor._doc_path or ""]
 
     def _viewer_has_unsaved(self, viewer=None) -> bool:
         """Check if a viewer has unsaved pipeline changes."""
@@ -1797,18 +1914,31 @@ class MainWindow(QMainWindow):
         if not edits <= agreed_edits:
             raise UpdateBlocked(t("update.error.unsaved_edits"))
         self._wait_for_workers_on_all_pages()
+        # Edits not applied would keep the editor on a result, and the
+        # result on the disk. The user agreed to lose those in
+        # ``_user_pending``; form values were not asked about.
+        self._editor.release_working_copy(*self._made_results(), force=True)
         for v in list(self._viewers):
             self._cleanup_pipeline(id(v))
+        self._delete_tool_folders(only_results=True)
 
     def closeEvent(self, event):
         """Save layout state on close, prompt for unsaved pipeline changes."""
         if not self._confirm_discard_unsaved():
             event.ignore()
             return
-        # Cleanup all pipeline temp files
+        # Before the cleanup, for a task to end and close its files. One that
+        # does not end in time loses its folder all the same (sweep_last).
+        self._wait_for_workers_on_all_pages()
+        self._close_pipeline_files()
+        # Cleanup all pipeline temp files.
         for v in list(self._viewers):
             self._cleanup_pipeline(id(v))
-        self._wait_for_workers_on_all_pages()
+        # With no result in any tab the pages still have their folders: a
+        # run with no result (cancelled, or a Compress with nothing to
+        # gain) leaves its own there, empty.
+        self._delete_tool_folders(only_results=True)
+        self._leftovers.sweep_last()
         # Runs AFTER the worker wait above so no background thread is
         # still reading a password while we wipe it.
         self._wipe_all_pdf_passwords()

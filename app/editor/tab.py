@@ -6,7 +6,7 @@ import logging
 import os
 import tempfile
 
-from PySide6.QtCore import Qt, QEvent, QSize
+from PySide6.QtCore import Qt, QEvent, QSize, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QFrame, QStackedWidget, QGroupBox,
@@ -27,7 +27,7 @@ from app.editor.canvas import PdfEditCanvas, _get_icon_cursor
 from app.editor.dialogs import _NoteDialog
 from app.editor.apply_edits import apply_pending_edits
 from app.editor.text_reinsert import text_edit_target
-from app.pdf_io import atomic_pdf_write, resolves_to_any
+from app.pdf_io import atomic_pdf_write, in_pipeline_folder, resolves_to_any
 from app.pdf_password import authenticate_pymupdf, decrypt_pypdf
 from app.redaction import verify_saved
 
@@ -46,6 +46,11 @@ _MODE_SIGNATURE = 6
 
 class TabEditar(QWidget):
     """Visual editor: click/drag directly on the rendered PDF."""
+
+    # The editor opened another document, or the user closed the one it had:
+    # the file it was on is free. Not sent by release_working_copy, whose
+    # caller is told by what it returns.
+    document_changed = Signal()
 
     _MAX_REDO = 100   # cap redo history to avoid unbounded memory growth
     # Cap pending-edit history to keep memory bounded in long sessions and to
@@ -121,6 +126,11 @@ class TabEditar(QWidget):
         self._pending  = []
         self._redo_stack = []
         self._doc_path = None
+        # The document the output field was filled in or picked for, and
+        # the file it was then saved as.
+        self._out_docs: list[str] = []
+        # Pipeline result (real path) -> the user's file it came from.
+        self._result_originals: dict[str, str] = {}
         self._pdf_password = ""
         self._mode_idx = _MODE_TEXT
         self._dark_mode = True
@@ -170,6 +180,8 @@ class TabEditar(QWidget):
         self._drop_in.btn.clicked.connect(self._pick_pdf)
         self._drop_in.path_changed.connect(self._load_pdf)
         self._drop_in._clr.clicked.connect(self._close_pdf)
+        # After _close_pdf: slots run in the order they were connected.
+        self._drop_in._clr.clicked.connect(self.document_changed)
         self._lbl_info = info_lbl()
         gf.addWidget(self._drop_in); gf.addWidget(self._lbl_info)
         cv.addWidget(grp_file)
@@ -420,6 +432,7 @@ class TabEditar(QWidget):
         self._grp_save = grp_save = QGroupBox(t("edit.save_to"))
         gs = QVBoxLayout(grp_save)
         self._drop_out = DropFileEdit("output_edited.pdf", save=True, default_name="output_edited.pdf")
+        self._drop_out.path_changed.connect(self._on_output_changed)
         gs.addWidget(self._drop_out)
         cv.addWidget(grp_save)
         cv.addStretch()
@@ -670,6 +683,9 @@ class TabEditar(QWidget):
         self._drop_in.blockSignals(False)
         if not self._drop_out.path():
             self._drop_out.set_path(os.path.splitext(p)[0] + "_edited.pdf")
+        elif not self._out_docs:
+            # Picked before any document was open: it is for this one.
+            self._out_docs = [p]
         self._pending.clear(); self._pending_list.clear()
         try:
             self._canvas.load(p, password=self._pdf_password)
@@ -682,6 +698,7 @@ class TabEditar(QWidget):
         n = self._canvas.page_count()
         self._lbl_info.setText(t("edit.status.pages", n=n))
         self._update_nav()
+        self.document_changed.emit()
         # Defer annotation/form loading so the UI stays responsive
         from PySide6.QtCore import QTimer
         from shiboken6 import isValid
@@ -691,7 +708,8 @@ class TabEditar(QWidget):
         # calling self._load_form_fields raises RuntimeError.
         QTimer.singleShot(
             200,
-            lambda: self._load_form_fields(p) if isValid(self) else None,
+            lambda: (self._load_form_fields(p)
+                     if isValid(self) and self._doc_path else None),
         )
 
     def _load_existing_annotations(self):
@@ -1237,8 +1255,9 @@ class TabEditar(QWidget):
         open: "Apply and save", always through the Save dialog, never to the
         output field without asking. With no document, or nothing to apply,
         the status bar says so; this page's own button (``_run``) keeps its
-        boxes and its output field. A form cell being edited is committed
-        first (``_commit_form_cell``)."""
+        boxes and its output field, and asks only when that field is empty
+        or not one to write (``_output_needs_asking``). A form cell being
+        edited is committed first (``_commit_form_cell``)."""
         self._commit_form_cell()
         if not self._doc_path or not os.path.isfile(self._doc_path):
             self._status(t("msg.open_pdf_first"))
@@ -1255,7 +1274,14 @@ class TabEditar(QWidget):
         and the zoom, as the pages are the same; an output derived from
         ``old`` is derived from ``new`` again, out of the temp folder."""
         if not self._doc_path or not resolves_to_any(self._doc_path, (old,)):
+            if resolves_to_any(self._drop_out.path(), (new,)):
+                # The output field's file is now what the window saved, not
+                # this document's. Not []: _load_pdf takes an output with
+                # no owner for the document it opens.
+                self._out_docs = [new]
             return
+        if resolves_to_any(old, self._out_docs):
+            self._out_docs.append(new)
         self._doc_path = new
         self._drop_in.blockSignals(True)
         self._drop_in.set_path(new)
@@ -1265,24 +1291,85 @@ class TabEditar(QWidget):
             self._drop_out.set_path(os.path.splitext(new)[0] + "_edited.pdf")
         self._canvas.follow_copy(new)
 
+    def release_working_copy(self, *results: str, force: bool = False) -> bool:
+        """The window is about to delete ``results``, or no tab shows them
+        any more: close the document if it is one of them.
+
+        Returns False, with the document and its edits as they were, when
+        there are edits not applied yet. Values typed in a form count in
+        every mode, not only in Forms, as they are kept across a change of
+        mode. ``force`` closes it all the same, for the end of the app: the
+        window has asked about ``_user_pending`` by then, but not about form
+        values, which are lost."""
+        if not self._doc_path or not resolves_to_any(self._doc_path, results):
+            return True
+        if not force:
+            # What is still in an open field is an edit as well.
+            self._commit_form_cell()
+            self._canvas._commit_inline()
+            if self._user_pending or self._form_values() != self._form_loaded:
+                return False
+        self._close_pdf()
+        self._drop_in.clear()
+        if in_pipeline_folder(self._drop_out.path()):
+            self._drop_out.clear()
+        self._form_table.setRowCount(0)
+        self._form_status.setText("")
+        self._form_loaded = ()
+        # With no document, the pickers are the way to open one.
+        self.set_compact_mode(False)
+        return True
+
+    def note_result_original(self, result: str, original: str) -> None:
+        """``result``, a pipeline result, was made from ``original`` ("" when
+        its tab had no document): where the Save dialog starts if the
+        editor opens ``result``."""
+        self._result_originals[os.path.realpath(result)] = original
+
+    def _on_output_changed(self, _path: str) -> None:
+        self._out_docs = [self._doc_path] if self._doc_path else []
+
+    def _output_needs_asking(self, out: str) -> bool:
+        """Is ``out``, the output field's path, one to write only after the
+        Save dialog? In a pipeline temp folder it goes with the folder; and
+        filled in or picked for another document it may be that one's saved
+        file, which this one would replace. The field is hidden in compact
+        mode, so the user cannot see either."""
+        return (in_pipeline_folder(out)
+                or not resolves_to_any(self._doc_path, self._out_docs))
+
+    def _suggested_output(self) -> tuple[str, tuple[str, ...]]:
+        """Where the Save dialog starts, and the files the output derives
+        from. For a pipeline result that is next to the user's own file,
+        or the Desktop when there is none: never the temp folder."""
+        source, inputs = self._doc_path, (self._doc_path,)
+        if in_pipeline_folder(source):
+            original = self._result_originals.get(os.path.realpath(source), "")
+            if original and not in_pipeline_folder(original):
+                source, inputs = original, (self._doc_path, original)
+            else:
+                source = os.path.join(DESKTOP, os.path.basename(source))
+        base, ext = os.path.splitext(source)
+        return base + "_edited" + ext, inputs
+
     def _run(self, *, always_ask: bool = False):
         if not self._doc_path or not os.path.isfile(self._doc_path):
             QMessageBox.warning(self, t("msg.warning"), t("msg.open_pdf_first")); return
         out = self._drop_out.path()
-        phantom = self._drop_out.is_portal_phantom()
+        unusable = bool(out) and (self._drop_out.is_portal_phantom()
+                                  or self._output_needs_asking(out))
         # With no edits the run ends in the same warning further down; a PDF
         # just opened through the portal must not ask where to save first.
-        if phantom and self._mode_idx != _MODE_FORMS and not self._user_pending:
+        if unusable and self._mode_idx != _MODE_FORMS and not self._user_pending:
             QMessageBox.warning(self, t("msg.warning"), t("msg.no_pending")); return
         # always_ask: the window's Save (apply_and_save_as), which never
         # writes to the output field without the dialog.
-        if not out or phantom or always_ask:
-            base, ext = os.path.splitext(os.path.basename(self._doc_path))
-            suggested = os.path.join(os.path.dirname(self._doc_path), base + "_edited" + ext)
+        if not out or unusable or always_ask:
+            suggested, inputs = self._suggested_output()
             # An answer naming the open PDF stays allowed: applying edits over
             # it is a choice the Save dialog has just asked about.
             out = ask_save_path(self, t("btn.choose"), suggested,
-                                t("file_filter.pdf"), (self._doc_path,))
+                                t("file_filter.pdf"), inputs)
             if not out: return
             self._drop_out.set_chosen_path(out)
         if self._mode_idx == _MODE_FORMS:
@@ -1421,8 +1508,10 @@ class TabEditar(QWidget):
             else:
                 QMessageBox.information(self, t("msg.done"),
                                         t("msg.pdf_saved", path=out))
-            # Reload the saved file
+            # Reload the saved file: the output field, which names it, is
+            # still the one for it.
             self._load_pdf(out)
+            self._out_docs.append(self._doc_path)
         except Exception as e:
             # Nothing reached the destination (a refused save never
             # replaces it): the edits stay pending, and the canvas gets

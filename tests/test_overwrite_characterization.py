@@ -14,6 +14,8 @@ before any of it changes. These defects are pinned:
   ``_load_input``, ``if paths and not self.drop_out.path():`` in
   Import's ``_pick_files``). Load A, then B, and the output stays A's:
   B's result is written to ``<folder of A>/<stem of A>_<suffix>``.
+  The editor's field stays A's too, but its run asks first, a picked
+  output included (test_editor_output_owner).
   The same guard is what keeps an output the user picked (through the
   field's button, or dropped on the field) when the input changes,
   which is wanted and pinned without a marker. Encrypt and Converter
@@ -494,6 +496,9 @@ SPECS = {s.id: s for s in (
 # both (Import, driven differently, has both too).
 _STUCK_OUTPUT = ["extract", "reorder", "page_numbers",
                  "nup", "watermark", "ocr", "split", "convert_png", "editor"]
+# Those that also write there with no question. The editor's field stays
+# too, but its run asks first (test_editor_output_owner).
+_STUCK_RUN = [i for i in _STUCK_OUTPUT if i != "editor"]
 # The tools whose output follows each new input, the user's pick
 # included.
 _FOLLOWING_OUTPUT = ["encrypt", "convert_txt", "compress"]
@@ -736,7 +741,7 @@ def test_second_input_keeps_the_first_inputs_output(env, spec):
 
 
 @pytest.mark.parametrize(
-    "spec", _params(_STUCK_OUTPUT,
+    "spec", _params(_STUCK_RUN,
                     pytest.mark.known_defect(reason=_AB_REASON)))
 def test_run_on_second_input_writes_into_first_inputs_output(env, spec):
     # Pinned for whoever changes it: re-deriving puts B's result in
@@ -769,7 +774,7 @@ def test_second_input_moves_the_output_with_it(env, spec):
     _check_stand_ins(env, spec, page, env.b, spec.out(env.b))
 
 
-@pytest.mark.parametrize("spec", _params(_STUCK_OUTPUT))
+@pytest.mark.parametrize("spec", _params(_STUCK_RUN))
 def test_user_picked_output_survives_second_input(env, spec, monkeypatch):
     """An output the user picked stays when the input changes, and B's
     result lands there. Today this comes from the same "pre-fill only

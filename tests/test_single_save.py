@@ -12,7 +12,8 @@ which never runs a tool. In order:
    status bar says so (a note the PDF already had is not the user's edit).
    A form cell still being edited is committed first. With the editor's
    PDF gone, the status bar says to open one. The editor's own button
-   keeps writing to its output field;
+   keeps writing to its output field, unless that is in the temp folder
+   or another document's (test_editor_output_owner);
 3. the active tab has no document: the status bar says to open one;
 4. otherwise the status bar says there is nothing to save.
 

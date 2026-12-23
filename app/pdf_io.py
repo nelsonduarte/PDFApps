@@ -21,9 +21,20 @@ import sys
 import tempfile
 from typing import Callable, Iterable, TypeGuard
 
-__all__ = ["atomic_pdf_write", "check_not_same_path", "is_file_in_use_error",
-           "is_same_file", "is_unwritable_folder_error",
+__all__ = ["atomic_pdf_write", "check_not_same_path",
+           "delete_pipeline_results", "in_pipeline_folder",
+           "is_file_in_use_error", "is_inside", "is_same_file",
+           "is_unwritable_folder_error", "make_pipeline_folder",
            "remove_pipeline_result", "resolves_to_any"]
+
+# How a tool page's pipeline temp folder is named, and how
+# in_pipeline_folder knows one.
+_PIPELINE_FOLDER_PREFIX = "pdfapps_"
+
+# Destination -> temporary file of each atomic_pdf_write under way.
+# delete_pipeline_results needs its name: nothing else tells it from a file
+# the user saved in the same folder.
+_being_written: dict[str, str] = {}
 
 
 def _same_by_path(a: str, b: str) -> bool:
@@ -201,6 +212,7 @@ def atomic_pdf_write(writer, dst: str, *,
     # writer can stream into it. Same-volume placement guarantees
     # os.replace() stays atomic.
     fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=dst_dir)
+    _being_written[dst] = tmp
     # Detect pymupdf.Document via its module to avoid importing PyMuPDF
     # here (this module is imported by every page through BasePage).
     # Document reports module="pymupdf" on every PyMuPDF from 1.24.3,
@@ -237,6 +249,8 @@ def atomic_pdf_write(writer, dst: str, *,
             if os.path.exists(tmp):
                 os.unlink(tmp)
         raise
+    finally:
+        _being_written.pop(dst, None)
 
 
 def _without_long_prefix(key: str) -> str:
@@ -255,6 +269,38 @@ def _without_long_prefix(key: str) -> str:
 
 def _path_key(path: str) -> str:
     return _without_long_prefix(os.path.normcase(os.path.realpath(path)))
+
+
+def is_inside(path: str, folder: str) -> bool:
+    """Is ``path`` below ``folder``, links and spelling aside? Neither has
+    to exist."""
+    return _path_key(path).startswith(_path_key(folder).rstrip(os.sep) + os.sep)
+
+
+def make_pipeline_folder() -> str:
+    """A new temp folder for a tool page's pipeline results."""
+    return tempfile.mkdtemp(prefix=_PIPELINE_FOLDER_PREFIX)
+
+
+def in_pipeline_folder(path: str) -> bool:
+    """Is ``path`` (which need not exist) inside a pipeline temp folder?
+
+    Told by the folder's place and name, not by the folders the tool
+    pages hold now, so one a page has already let go of still counts.
+    Good for deciding whether to ask, not what to delete: other temp
+    folders of the app's, or of the user's, may carry the same prefix.
+    """
+    if not path:
+        return False
+    try:
+        root = _path_key(tempfile.gettempdir()).rstrip(os.sep) + os.sep
+        key = _path_key(path)
+    except (OSError, ValueError):
+        return False
+    if not key.startswith(root):
+        return False
+    folder, sep, _rest = key[len(root):].partition(os.sep)
+    return bool(sep) and folder.startswith(_PIPELINE_FOLDER_PREFIX)
 
 
 def remove_pipeline_result(path: str,
@@ -298,3 +344,38 @@ def remove_pipeline_result(path: str,
     except OSError:
         return False
     return True
+
+
+def delete_pipeline_results(folder: str, results: "Iterable[str]") -> bool:
+    """Delete ``results``, files a tool page made in its pipeline temp folder
+    ``folder``, then the folder of its own each one sat in, and ``folder``.
+    False while any of that is left, to try again later.
+
+    Nothing else is deleted. A file the user saved in there, next to a
+    result, stays with the folders above it, and the answer is then True:
+    nothing known to be the app's is left. The copy Compress makes next to
+    its result on Windows (``_compress_pdf_in``) is not known here, and
+    counts as the user's. A result counts only with its folder directly
+    inside ``folder``, links followed first (as in
+    ``remove_pipeline_result``).
+
+    One that ``atomic_pdf_write`` is still writing goes too, its temporary
+    file and all, and that write then fails: only for the end of the app.
+    Windows refuses while the file is open, and the answer is False.
+    """
+    root = _path_key(folder)
+    made = [p for p in results
+            if os.path.dirname(_path_key(os.path.dirname(p))) == root]
+    made += [tmp for tmp in map(_being_written.get, made) if tmp]
+    for path in made:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+        with contextlib.suppress(OSError):
+            os.rmdir(os.path.dirname(path))
+    with contextlib.suppress(OSError):
+        os.rmdir(folder)
+    if not os.path.lexists(folder):
+        return True
+    if any(os.path.lexists(p) for p in made):
+        return False
+    return any(files for _path, _dirs, files in os.walk(folder))

@@ -3,11 +3,11 @@
 A tool page keeps its results in a pipeline temp folder of its own, one
 folder per result (``BasePage._make_pipeline_temp``). When Rotate's result
 reaches a tab that was closed in the meantime, the window deletes that
-result and its folder with this function: from an encrypted PDF the
-result is a decrypted copy, and nothing else would delete it. It must
-delete nothing else: not a file outside the pipeline folders, whatever its
-path says before it is resolved, not the pipeline folder itself, not a
-folder a tab still shows a file from.
+result and its folder with this function, at once: from an encrypted PDF
+the result is a decrypted copy, and the next cleanup may come only when the
+window closes. It must delete nothing else: not a file outside the pipeline
+folders, whatever its path says before it is resolved, not the pipeline
+folder itself, not a folder a tab still shows a file from.
 
 No Qt: the function is pure, and these run headless.
 """

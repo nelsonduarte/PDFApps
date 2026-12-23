@@ -58,3 +58,9 @@ _LP = "#1A2B28"; _LQ = "#3D5450"
 # Narrowest the tool panel gets: the window enforces it (app/window.py) and
 # the toast decides from it whether two buttons share a row (app/base.py).
 TOOL_PANEL_MIN_WIDTH = 320
+
+# How long app/pipeline_leftovers.py waits before each new try, in ms; after
+# the last, it tries again only at the next cleanup, when the editor changes
+# document and on close. Chosen, not measured. Here, so that
+# tests/conftest.py can empty it without importing Qt.
+PIPELINE_RETRY_MS = (2000, 10000, 60000)

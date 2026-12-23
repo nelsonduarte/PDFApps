@@ -101,6 +101,8 @@ class BasePage(QWidget):
         self._pipeline_active = False
         self._pipeline_supported = False  # subclasses set True if they emit pipeline_done
         self._pipeline_tmp_dir: str | None = None
+        # Every path _make_pipeline_temp gave in it.
+        self._pipeline_results: list[str] = []
         # Password captured by _maybe_prompt_password for the loaded PDF.
         # Persists for the lifetime of one input file so _run can re-open
         # the same PDF (or pymupdf.Document) without re-prompting.
@@ -261,7 +263,8 @@ class BasePage(QWidget):
         ``_resolve_output_file`` shows.
         """
         if self._pipeline_tmp_dir is None or not os.path.isdir(self._pipeline_tmp_dir):
-            self._pipeline_tmp_dir = tempfile.mkdtemp(prefix="pdfapps_")
+            self._pipeline_tmp_dir = pdf_io.make_pipeline_folder()
+            self._pipeline_results = []
         default_name = (getattr(drop_widget, "_default", "") or "result.pdf") if drop_widget else "result.pdf"
         if input_path:
             base, ext = os.path.splitext(os.path.basename(input_path))
@@ -269,7 +272,8 @@ class BasePage(QWidget):
             if sfx:
                 default_name = base + "_" + stem + sfx
         folder = tempfile.mkdtemp(prefix="", dir=self._pipeline_tmp_dir)
-        return os.path.join(folder, default_name)
+        self._pipeline_results.append(os.path.join(folder, default_name))
+        return self._pipeline_results[-1]
 
     def _pipeline_success(self, message: str, out_path: str) -> None:
         """Call after a successful tool run in pipeline mode:
@@ -279,11 +283,24 @@ class BasePage(QWidget):
         self._show_toast(message, out_path, persistent=True)
         self.pipeline_done.emit(out_path)
 
-    def cleanup_pipeline(self) -> None:
-        """Remove temp files created during pipeline."""
+    def cleanup_pipeline(self) -> "tuple[str, list[str]] | None":
+        """Remove temp files created during pipeline. When some would not
+        go, returns what ``give_up_pipeline`` does, for the window to try
+        again: this page keeps no trace of the folder either way."""
         if self._pipeline_tmp_dir and os.path.isdir(self._pipeline_tmp_dir):
             shutil.rmtree(self._pipeline_tmp_dir, ignore_errors=True)
-            self._pipeline_tmp_dir = None
+            left = self.give_up_pipeline()
+            if left and os.path.lexists(left[0]):
+                return left
+        return None
+
+    def give_up_pipeline(self) -> "tuple[str, list[str]] | None":
+        """Forget this page's temp folder without deleting it: the next
+        result goes in a new one. Returns it with the results made in it,
+        or None when there is none."""
+        folder, results = self._pipeline_tmp_dir, self._pipeline_results
+        self._pipeline_tmp_dir, self._pipeline_results = None, []
+        return (folder, results) if folder else None
 
     def set_compact_mode(self, active: bool, path: str = "") -> None:
         """Hide source/output boilerplate when the input PDF is implicit
@@ -849,3 +866,9 @@ class BasePage(QWidget):
             # runner.finished slot a chance to run _final, which
             # calls thread.quit() and lets the worker exit cleanly.
             QCoreApplication.processEvents(flags, min(50, remaining_ms))
+        # Out of time, and the app ends all the same. A task that ends
+        # after the window closed has nowhere to put its result, and an
+        # error box would keep the app running with no window.
+        for runner, _thread in self._running_workers():
+            if runner is not None:
+                runner.abandoned = True
