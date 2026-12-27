@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (
 
 from app.base import BasePage
 from app.i18n import t
+from app.pdf_ops.metadata import (
+    read_metadata_file, whole_document, write_metadata_pymupdf)
 from app.utils import (section, info_lbl, show_error,
                        WrongPasswordError)
 from app.constants import DESKTOP
@@ -194,6 +196,9 @@ class TabNUp(BasePage):
                 if not (pwd and sd.authenticate(pwd)):
                     raise WrongPasswordError(t("tool.err.wrong_password"))
             try:
+                # Before the first page: by the last one the file may be
+                # another version, or gone.
+                source = read_metadata_file(pdf_path, pwd)
                 out = pymupdf.open()
                 try:
                     for sheet_idx in range((total + n_per_sheet - 1) // n_per_sheet):
@@ -226,6 +231,7 @@ class TabNUp(BasePage):
                                   current=src_idx + 1, total=total))
                     if worker.is_cancelled():
                         return None
+                    write_metadata_pymupdf(out, whole_document(source))
                     # R11-M8: atomic write — write to a sibling temp file
                     # and os.replace into place so a crash mid-save can't
                     # truncate a pre-existing output PDF.

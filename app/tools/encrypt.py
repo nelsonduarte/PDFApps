@@ -12,6 +12,7 @@ from pypdf import PdfWriter
 
 from app.base import BasePage
 from app.i18n import t
+from app.pdf_ops.metadata import read_metadata, whole_document, write_metadata
 from app.pdf_password import decrypt_pypdf, resolve_file_password
 from app.utils import section, info_lbl, show_error
 from app.constants import DESKTOP
@@ -221,6 +222,7 @@ class TabEncriptar(BasePage):
                 # Empty user password = PDF opens without prompt (owner restrictions still apply)
                 user_pwd = self.edit_user.text()
                 w = PdfWriter(); w.append(reader)
+                write_metadata(w, whole_document(read_metadata(reader)))
                 w.encrypt(user_password=user_pwd,
                           owner_password=owner, algorithm="AES-256")
                 self._atomic_pdf_write(w, out_path, sources=[pdf_path])
@@ -243,6 +245,7 @@ class TabEncriptar(BasePage):
                         QMessageBox.warning(self, t("msg.warning"), t("tool.encrypt.wrong_pass"))
                         return
                 w = PdfWriter(); w.append(reader)
+                write_metadata(w, whole_document(read_metadata(reader)))
                 self._atomic_pdf_write(w, out_path, sources=[pdf_path])
                 self._status(t("tool.encrypt.status.done",
                                name=os.path.basename(out_path)))

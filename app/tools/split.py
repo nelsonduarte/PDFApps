@@ -10,6 +10,7 @@ from pypdf import PdfWriter
 
 from app.base import BasePage
 from app.i18n import t
+from app.pdf_ops.metadata import part_of_document, read_metadata, write_metadata
 from app.utils import section, info_lbl, danger_btn, pick_folder, show_error
 from app.constants import DESKTOP
 from app.widgets import DropFileEdit
@@ -134,6 +135,7 @@ class TabDividir(BasePage):
         except Exception as e:
             show_error(self, e); return
         os.makedirs(out_dir, exist_ok=True)
+        source = read_metadata(reader)
         errors, generated = [], []
         for r in range(self.table.rowCount()):
             start = self.table.cellWidget(r, 0).value()
@@ -152,6 +154,7 @@ class TabDividir(BasePage):
             for p in range(start - 1, end): w.add_page(reader.pages[p])
             out_path = os.path.join(out_dir, name)
             try:
+                write_metadata(w, part_of_document(source))
                 self._atomic_pdf_write(w, out_path, sources=[pdf_path])
             except Exception as e:
                 errors.append(t("tool.split.row_invalid",

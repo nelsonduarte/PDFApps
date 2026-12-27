@@ -10,6 +10,7 @@ from pypdf import PdfWriter
 
 from app.base import BasePage
 from app.i18n import t
+from app.pdf_ops.metadata import part_of_document, read_metadata, write_metadata
 from app.utils import section, info_lbl, parse_pages, show_error
 from app.constants import DESKTOP
 from app.widgets import DropFileEdit
@@ -86,6 +87,7 @@ class TabExtrair(BasePage):
             pages  = parse_pages(txt, len(reader.pages))
             w = PdfWriter()
             for p in pages: w.add_page(reader.pages[p])
+            write_metadata(w, part_of_document(read_metadata(reader)))
             self._atomic_pdf_write(w, out_path, sources=[pdf_path])
             self._status(t("tool.extract.status.done",
                            n=len(pages), name=os.path.basename(out_path)))

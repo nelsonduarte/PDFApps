@@ -10,6 +10,9 @@ from pypdf import PdfWriter
 
 from app.base import BasePage
 from app.i18n import t
+from app.pdf_ops.metadata import (
+    part_of_document, read_metadata, whole_document, write_metadata,
+)
 from app.utils import section, info_lbl, danger_btn, show_error
 from app.constants import DESKTOP
 from app.widgets import DropFileEdit
@@ -130,6 +133,11 @@ class TabReordenar(BasePage):
             reader = self._open_reader(self.drop_in.path())
             w = PdfWriter()
             for idx in indices: w.add_page(reader.pages[idx])
+            # The pages of the file as it is now: the list and _page_count
+            # are from when it was loaded, and it may have gained some.
+            missing = set(range(len(reader.pages))) - set(indices)
+            output_of = part_of_document if missing else whole_document
+            write_metadata(w, output_of(read_metadata(reader)))
             self._atomic_pdf_write(w, out, sources=[self.drop_in.path()])
             self._status(t("tool.reorder.status.done", name=os.path.basename(out)))
             msg = t("tool.reorder.done", path=out)

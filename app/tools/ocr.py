@@ -15,6 +15,8 @@ from pypdf import PdfReader, PdfWriter
 
 from app.base import BasePage
 from app.i18n import get_language, t
+from app.pdf_ops.metadata import (
+    read_metadata_file, whole_document, write_metadata)
 from app.utils import (section, info_lbl, show_error,
                        WrongPasswordError)
 from app.worker import TaskRunner, run_task
@@ -411,6 +413,11 @@ class TabOCR(BasePage):
                                 except OSError: pass
                             raise
                     else:
+                        # Before the first page: the OCR can take minutes,
+                        # and by its end the file may be another version,
+                        # or gone. And pypdf loads the whole file to read
+                        # it, which costs least while the writer is empty.
+                        source = read_metadata_file(pdf_path, pwd)
                         # R11 I1: stream pages to the writer as they're
                         # processed instead of accumulating all per-page
                         # PDF bytes in a list before the final write.
@@ -447,6 +454,7 @@ class TabOCR(BasePage):
                             pix = None
                             img.close()
                             del page_bytes
+                        write_metadata(writer, whole_document(source))
                         self._atomic_pdf_write(
                             writer, out_path, sources=[pdf_path])
                 finally:

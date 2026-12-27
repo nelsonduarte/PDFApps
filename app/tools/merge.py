@@ -10,6 +10,7 @@ from pypdf import PdfReader, PdfWriter
 
 from app.base import BasePage
 from app.i18n import t
+from app.pdf_ops.metadata import merged_documents, read_metadata, write_metadata
 from app.pdf_password import decrypt_pypdf
 from app.utils import (section, danger_btn, pick_pdfs, show_error,
                        WrongPasswordError)
@@ -117,6 +118,7 @@ class TabJuntar(BasePage):
         if not out: return
         try:
             w = PdfWriter()
+            metadata = []
             for p in paths:
                 reader = PdfReader(p)
                 if reader.is_encrypted:
@@ -131,6 +133,8 @@ class TabJuntar(BasePage):
                             raise WrongPasswordError(t("tool.err.wrong_password"))
                 for page in reader.pages:
                     w.add_page(page)
+                metadata.append(read_metadata(reader))
+            write_metadata(w, merged_documents(metadata))
             self._atomic_pdf_write(w, out, sources=paths)
             self._status(t("tool.merge.status.done", name=os.path.basename(out)))
             QMessageBox.information(self, t("msg.done"), t("tool.merge.done", path=out))

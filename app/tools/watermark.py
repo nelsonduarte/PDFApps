@@ -10,6 +10,7 @@ from pypdf import PdfReader, PdfWriter
 
 from app.base import BasePage
 from app.i18n import t
+from app.pdf_ops.metadata import read_metadata, whole_document, write_metadata
 from app.pdf_password import decrypt_pypdf
 from app.utils import (section, info_lbl, parse_pages, show_error,
                        WrongPasswordError)
@@ -180,6 +181,7 @@ class TabMarcaDagua(BasePage):
                                        current=i + 1, total=n))
             if worker.is_cancelled():
                 return None
+            write_metadata(w, whole_document(read_metadata(r)))
             self._atomic_pdf_write(w, out_path, sources=[pdf_path, wm_path])
             return out_path
 

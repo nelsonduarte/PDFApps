@@ -40,9 +40,9 @@ rectangle and the source pages carry only vector fills and a flat grey
 image, so no assertion depends on system fonts or anti-aliased text.
 
 Tests marked ``known_defect`` fix behaviour the redesign changes on
-purpose (absolute placement, document structure loss (outline, title,
-page labels, AcroForm, attachments), "Below" as the default, the silent
-use of page 1 of a multi-page watermark, the untrimmed Chinese layer
+purpose (absolute placement, document structure loss (outline, page
+labels, AcroForm, attachments), "Below" as the default, the silent use
+of page 1 of a multi-page watermark, the untrimmed Chinese layer
 label). They pass today and are expected to be rewritten, deliberately,
 with the fix their reason names.
 
@@ -182,8 +182,8 @@ def _make_source(path: Path, specs, *, encrypt_pw: str = "") -> str:
 
 def _make_rich_source(path: Path) -> str:
     """Two A4 pages carrying every piece of document-level structure the
-    tool is known to drop: outline, title, page labels, AcroForm and an
-    embedded file."""
+    tool is known to drop: outline, page labels, AcroForm and an embedded
+    file. And a title, which it keeps."""
     doc = pymupdf.open()
     for _ in range(2):
         pg = doc.new_page(width=A4[0], height=A4[1])
@@ -926,14 +926,13 @@ def _attachments(doc):
 
 
 @_known_defect("I4: the output keeps the source's document structure")
-@pytest.mark.parametrize("probe", [_toc, _title, _labels, _acroform,
-                                   _attachments],
-                         ids=["outline", "title", "page-labels", "acroform",
+@pytest.mark.parametrize("probe", [_toc, _labels, _acroform, _attachments],
+                         ids=["outline", "page-labels", "acroform",
                               "attachments"])
 def test_document_structure_of_the_source_is_lost(tmp_path, run_tool, probe):
     # Characterises a known defect: the pages are copied into a fresh
-    # PdfWriter, so everything hanging off the source's catalogue and
-    # Info dictionary is dropped.
+    # PdfWriter, so what hangs off the source's catalogue is dropped, all
+    # but its language.
     src = _make_rich_source(tmp_path / "src.pdf")
     wm = _make_watermark(tmp_path / "wm.pdf")
     out = str(tmp_path / "out.pdf")
@@ -950,6 +949,23 @@ def test_document_structure_of_the_source_is_lost(tmp_path, run_tool, probe):
     o = pymupdf.open(out)
     try:
         assert not probe(o), "the output kept it: %r" % (probe(o),)
+    finally:
+        o.close()
+
+
+def test_title_of_the_source_is_kept(tmp_path, run_tool):
+    # The rest of the Info and the language are in
+    # test_watermark_encrypt_metadata.
+    src = _make_rich_source(tmp_path / "src.pdf")
+    wm = _make_watermark(tmp_path / "wm.pdf")
+    out = str(tmp_path / "out.pdf")
+
+    rec = run_tool(src, wm, out=out)
+
+    _assert_clean_run(rec)
+    o = pymupdf.open(out)
+    try:
+        assert _title(o) == "Relatório anual"
     finally:
         o.close()
 
