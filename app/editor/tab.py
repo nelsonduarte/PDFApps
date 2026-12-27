@@ -28,6 +28,7 @@ from app.editor.dialogs import _NoteDialog
 from app.editor.apply_edits import apply_pending_edits
 from app.editor.text_reinsert import text_edit_target
 from app.pdf_io import atomic_pdf_write, in_pipeline_folder, resolves_to_any
+from app.pdf_ops.metadata import read_metadata, whole_document, write_metadata
 from app.pdf_password import authenticate_pymupdf, decrypt_pypdf
 from app.redaction import verify_saved
 
@@ -1597,6 +1598,7 @@ class TabEditar(QWidget):
                     # actually picks up the new value when viewed in a third-
                     # party viewer (Adobe etc.) that doesn't render NeedAppearances.
                     writer.update_page_form_field_values(page, fields, auto_regenerate=True)
+                write_metadata(writer, whole_document(read_metadata(_r)))
                 if encrypt_choice == "protect" and self._pdf_password:
                     # Documented limitation: owner == user; original owner
                     # password is not recoverable from the input file.
