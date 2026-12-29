@@ -1,6 +1,6 @@
 # Contributing to PDFApps
 
-Thank you for your interest in contributing to PDFApps! This guide covers the full codebase architecture, every module, class, and function — so you can understand the code and start contributing right away.
+Thank you for your interest in contributing to PDFApps! This guide covers the architecture and the main modules, so you can understand the code and start contributing right away.
 
 ---
 
@@ -10,6 +10,7 @@ Thank you for your interest in contributing to PDFApps! This guide covers the fu
 - [Architecture Overview](#architecture-overview)
 - [Directory Structure](#directory-structure)
 - [Entry Point](#entry-point)
+- [Environment Variables](#environment-variables)
 - [Main Window](#main-window)
 - [Base Page (Tool Template)](#base-page-tool-template)
 - [Constants & Design Tokens](#constants--design-tokens)
@@ -25,6 +26,7 @@ Thank you for your interest in contributing to PDFApps! This guide covers the fu
 - [Build & Release](#build--release)
 - [Key Data Flows](#key-data-flows)
 - [Conventions & Guidelines](#conventions--guidelines)
+- [License](#license)
 
 ---
 
@@ -50,6 +52,8 @@ python pdfapps.py
 ```
 
 ### Dependencies
+
+The main packages (the full list is in `requirements.txt`):
 
 | Package | Purpose |
 |---------|---------|
@@ -104,19 +108,19 @@ PDFApps is a **modular desktop application** built with PySide6. The app is orga
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ Workspace Bar                                               │
-│ [≡] Workspace title    [📁][🕐][🖨][🔍][−][%][+] ... [?][PT][☀]│
+│ [≡] Workspace title      [📁][🖨][🔍][−][%][+] ... [?][PT][☀]│
 ├──────────┬──────────────────────────────────────────────────┤
 │          │  QSplitter (horizontal)                          │
-│ Sidebar  │  ┌──────────────────┬───────────────────────┐    │
-│          │  │ Tool Stack       │ Tabbed Viewer          │    │
-│ PDFApps  │  │ (QStackedWidget) │ (QTabBar +             │    │
-│ logo     │  │                  │  QStackedWidget of     │    │
-│          │  │ Hidden when no   │  PdfViewerPanel)       │    │
-│ 13 tools │  │ tool is active;  │                        │    │
-│ (nav)    │  │ shown when user  │ Each tab holds one     │    │
-│          │  │ selects a tool   │ PdfViewerPanel with    │    │
-│ footer   │  │ from sidebar     │ its own _SelectCanvas  │    │
-│          │  └──────────────────┴───────────────────────┘    │
+│ Sidebar  │  ┌───────────────────────┬──────────────────┐    │
+│          │  │ Tabbed Viewer         │ Tool Stack       │    │
+│ PDFApps  │  │ (QTabBar +            │ (QStackedWidget) │    │
+│ logo     │  │  QStackedWidget of    │                  │    │
+│          │  │  PdfViewerPanel)      │ Hidden when no   │    │
+│ 15 tools │  │                       │ tool is active;  │    │
+│ (nav)    │  │ Each tab holds one    │ shown when user  │    │
+│          │  │ PdfViewerPanel with   │ selects a tool   │    │
+│ footer   │  │ its own _SelectCanvas │ from sidebar     │    │
+│          │  └───────────────────────┴──────────────────┘    │
 ├──────────┴──────────────────────────────────────────────────┤
 │ QStatusBar                                                  │
 └─────────────────────────────────────────────────────────────┘
@@ -126,7 +130,7 @@ PDFApps is a **modular desktop application** built with PySide6. The app is orga
 
 - **Offline first** — no network calls except the optional update check on startup
 - **Single entry point** — `pdfapps.py` bootstraps the entire application
-- **Consistent tool UX** — all 13 tools inherit from `BasePage` for a uniform layout
+- **Consistent tool UX** — all tools but the visual editor inherit from `BasePage` for a uniform layout
 - **Lazy rendering** — the viewer only renders visible pages plus a small buffer
 - **Theme-aware** — every widget, icon, and style adapts to dark/light mode
 - **i18n everywhere** — all user-facing strings go through `t()` with 8 languages
@@ -135,11 +139,13 @@ PDFApps is a **modular desktop application** built with PySide6. The app is orga
 
 ## Directory Structure
 
+The main files and folders:
+
 ```
 PDFApps/
 ├── pdfapps.py              # Entry point — bootstraps QApplication + MainWindow
-├── installer.py            # Cross-platform installer (tkinter GUI, ~970 lines)
-├── uninstaller.py          # Cross-platform uninstaller (tkinter GUI, ~230 lines)
+├── installer.py            # Cross-platform installer (tkinter GUI)
+├── uninstaller.py          # Cross-platform uninstaller (tkinter GUI)
 ├── requirements.txt        # Python dependencies
 │
 ├── pdfapps.spec            # PyInstaller spec — main app executable
@@ -152,13 +158,13 @@ PDFApps/
 │
 ├── app/                    # ── Main application package ──
 │   ├── __init__.py
-│   ├── window.py           # MainWindow — layout, navigation, tabs, theme (~720 lines)
+│   ├── window.py           # MainWindow — layout, navigation, tabs, theme
 │   ├── base.py             # BasePage — standard 3-section tool layout template
 │   ├── constants.py        # Color tokens, version string, paths
-│   ├── styles.py           # QSS stylesheets (dark + light, ~450 lines)
+│   ├── styles.py           # QSS stylesheets (dark + light)
 │   ├── widgets.py          # DropFileEdit, MultiDropWidget (drag & drop)
-│   ├── utils.py            # Helpers: compression, palettes, UI factories (~360 lines)
-│   ├── i18n.py             # Translation system + config management (~150 lines)
+│   ├── utils.py            # Helpers: compression, palettes, UI factories
+│   ├── i18n.py             # Translation system + config management
 │   ├── translations.json   # 300+ keys × 8 languages
 │   ├── updater.py          # Auto-update via GitHub Releases API
 │   ├── update_apply.py     # Linux self-update: swap the binary and execve (no Qt)
@@ -166,16 +172,20 @@ PDFApps/
 │   ├── viewer/             # ── PDF viewer subsystem ──
 │   │   ├── __init__.py
 │   │   ├── panel.py        # PdfViewerPanel — viewer UI (header, search, print)
-│   │   ├── canvas.py       # _SelectCanvas — threaded continuous-scroll renderer (~450 lines)
+│   │   ├── canvas.py       # _SelectCanvas — threaded continuous-scroll renderer
 │   │   └── presentation.py # PresentationWidget — fullscreen slideshow (F5)
 │   │
 │   ├── editor/             # ── PDF editor subsystem ──
 │   │   ├── __init__.py
-│   │   ├── tab.py          # TabEditar — editor tool with 8 modes (~650 lines)
+│   │   ├── tab.py          # TabEditar — editor tool with 9 modes
 │   │   ├── canvas.py       # PdfEditCanvas — continuous-scroll edit canvas with overlays
-│   │   └── dialogs.py      # Text, note, password, text-edit dialogs
+│   │   ├── dialogs.py      # Password, note and signature dialogs
+│   │   ├── apply_edits.py  # Applies the pending edits to the PDF (no Qt)
+│   │   └── text_reinsert.py # Rewrites edited text on the page (no Qt)
 │   │
-│   └── tools/              # ── 13 tool tabs ──
+│   ├── pdf_ops/            # ── PDF operations with no Qt, called by the tools ──
+│   │
+│   └── tools/              # ── 14 tool tabs (the visual editor is in editor/) ──
 │       ├── split.py        # TabDividir — split PDF by page ranges
 │       ├── merge.py        # TabJuntar — merge multiple PDFs
 │       ├── rotate.py       # TabRotar — rotate pages by angle
@@ -185,13 +195,15 @@ PDFApps/
 │       ├── encrypt.py      # TabEncriptar — encrypt / decrypt PDFs
 │       ├── watermark.py    # TabMarcaDagua — watermark overlay
 │       ├── ocr.py          # TabOCR — add OCR text layer (Tesseract)
-│       ├── convert.py      # TabConverter — export to PNG/JPG/DOCX/TXT
-│       ├── import_pdf.py   # TabImport — import TXT/images/Markdown → PDF
+│       ├── convert.py      # TabConverter — export to PNG/JPG/DOCX/TXT/PPTX/XLSX/HTML/EPUB
+│       ├── import_pdf.py   # TabImport — import TXT/images/Markdown/DOCX/PPTX/XLSX/HTML/EPUB → PDF
+│       ├── page_numbers.py # TabPageNumbers — add page numbers
+│       ├── nup.py          # TabNUp — several pages per sheet
 │       └── info.py         # TabInfo — display PDF metadata
 │
-├── docs/                   # GitHub Pages website
-│   ├── index.html          # Landing page (JS-based i18n, 8 languages)
-│   └── *.png               # Screenshots
+├── docs/                   # Website (pdf-apps.com, on Cloudflare Pages)
+│   ├── index.html          # Landing page (in English)
+│   └── viewer.png          # Screenshot of the main window
 │
 ├── data/                   # AppStream metainfo + .desktop file (AUR, Snap)
 ├── msix/                   # Microsoft Store package (manifest, assets, build.ps1)
@@ -210,32 +222,22 @@ PDFApps/
 
 ### `pdfapps.py`
 
-The main entry point (~52 lines). Bootstrapping flow:
+The main entry point. Bootstrapping flow:
 
-1. **Dependency check** — verifies `pypdf` is installed; shows an error dialog if not
-2. **Config loading** — reads `~/.pdfapps_config.json` for dark mode preference
-3. **QApplication** — creates the app with Fusion style
-4. **Theme application** — sets palette and stylesheet based on saved preference
-5. **MainWindow** — creates and shows the main window
-6. **CLI argument** — if a PDF path was passed (e.g., double-click on a .pdf file), opens it
-7. **Event loop** — `app.exec()`
-
-```python
-def main():
-    # 1. Check pypdf
-    # 2. Load dark_mode from config
-    # 3. QApplication with Fusion style
-    # 4. Apply palette + stylesheet
-    # 5. MainWindow().show()
-    # 6. Open sys.argv[1] if present
-    # 7. sys.exit(app.exec())
-```
+1. **Dependency check**: verifies that `pypdf` and PyMuPDF are installed; shows an error dialog if not
+2. **Running instance**: if PDF files were passed (e.g., double-click on a .pdf file) and PDFApps is already open, sends them to that window and exits (`app/single_instance.py`)
+3. **QApplication**: creates the app with Fusion style
+4. **Config loading**: reads the dark mode preference from the config file (see [`config.json` schema](#configjson-schema))
+5. **Theme application** — sets palette and stylesheet based on saved preference
+6. **MainWindow** — creates and shows the main window
+7. **CLI arguments** — opens every PDF file passed, each in its own tab
+8. **Event loop** — `app.exec()`
 
 ### `config.json` schema
 
 The application stores user preferences in `config.json` at:
 
-- **Linux**: `$XDG_CONFIG_HOME/pdfapps/config.json` (default `~/.config/pdfapps/`)
+- **Linux**: `$XDG_CONFIG_HOME/pdfapps/config.json` (default `~/.config/pdfapps/`), unless `~/.pdfapps_config.json` already exists: then that file is used
 - **Windows / macOS**: `~/.pdfapps_config.json` (legacy; macOS support for `~/Library/Application Support/PDFApps/` planned)
 
 Schema:
@@ -246,6 +248,8 @@ Schema:
 | `dark_mode` | bool | `true` | Theme preference |
 | `recent_files` | list[str] | `[]` | Paths to recently opened PDFs (max controlled by `max_recent_files`) |
 | `max_recent_files` | int | `10` | Cap on the recent files list (clamped 1-50) |
+| `splitter_sizes` | list[int] | (absent) | Saved widths of the viewer and tool panels |
+| `sidebar_mode` | str | `full` | Sidebar state: `full`, `icons` or `hidden` |
 | `tool_usage` | dict[str, int] | (absent) | Legacy: the per-tool use counter behind the old "Frequent" sidebar section. No longer read or written; configs that have it keep it untouched |
 
 Example:
@@ -268,10 +272,10 @@ PDFApps respects the following environment variables for platform integration an
 | Var | Source | Behaviour |
 |---|---|---|
 | `XDG_CONFIG_HOME` | Linux XDG Base Directory spec | Overrides config path location (`<XDG_CONFIG_HOME>/pdfapps/`) |
-| `FLATPAK_ID` | set by Flatpak runtime | Detected for sandbox-aware behaviour |
-| `SNAP` | set by snapd runtime | Detected for snap-aware paths |
-| `APPIMAGE` | set by AppImage runtime | Path to mounted AppImage; used to locate bundled resources |
-| `APPDIR` | set by AppImage AppRun | Mount point for AppImage extraction |
+| `FLATPAK_ID` | set by Flatpak runtime | Skips the update check |
+| `SNAP` | set by snapd runtime | Skips the update check; file dialogs start in the real home folder (`SNAP_REAL_HOME`) |
+| `APPIMAGE` | set by AppImage runtime | Skips the update check |
+| `APPDIR` | set by AppImage AppRun | Not read by the app |
 
 ### PyInstaller internals (auto-managed)
 
@@ -282,7 +286,7 @@ These are cleared by `_restart_app` before relaunching, and by `app/update_apply
 - `_PYI_ARCHIVE_FILE`
 - `_MEIPASS`, `_MEIPASS2`
 
-See `app/window.py:_restart_app` and memory entry `feedback_pyinstaller_relaunch.md` for the relaunch contract.
+Every variable whose name starts with `_PYI_` or `_MEIPASS` is cleared. See `_restart_app` in `app/window.py` for the relaunch contract.
 
 **The inverse rule holds for the font subsetting child.** `app/_font_subset.py` starts the same executable as a child of the running application, and that child must inherit these variables untouched, along with `LD_LIBRARY_PATH`. Clearing them is right for a relaunch, which is a new application. Here it would make the bootloader unpack the whole bundle again for every compress. Do not "fix" it with a sweep or with `system_tool_env` (that one is for system binaries such as `gs`).
 
@@ -298,47 +302,42 @@ See `app/window.py:_restart_app` and memory entry `feedback_pyinstaller_relaunch
 
 ### `app/window.py` — `MainWindow(QMainWindow)`
 
-The central orchestrator (~720 lines). This is the largest and most important file.
-
-#### Signals
-
-| Signal | Type | Purpose |
-|--------|------|---------|
-| `_update_ready` | `Signal()` | Emitted when a new version is found (cross-thread) |
+The central orchestrator. This is the largest and most important file.
 
 #### Layout Construction (`__init__`)
 
 The constructor builds the entire UI in this order:
 
-1. **Window setup** — title, icon, size (1280×780), status bar
+1. **Window setup** — title, icon, size (1220×700, then maximized), status bar
 2. **Workspace bar** — horizontal toolbar at the top:
    - Sidebar toggle button (hamburger `≡` / close `✕`)
-   - Title + subtitle labels
+   - Path label (`_breadcrumb`): `Workspace`, or `Workspace › Split` while a tool is open
    - Open PDF and Save (the app's one Save, the same as Ctrl+S) buttons, Print, Search buttons
    - Zoom widget (−, %, +, Reset)
    - Page navigation widget (‹, input, /total, ›)
-   - Tool badge label ("Mode: Viewer" / "Mode: Split")
    - Help, Language, Theme buttons
    - Update button (hidden, shown when update available)
 3. **Body** — horizontal layout containing:
-   - **Sidebar** (fixed 228px) — brand area, nav list (13 items), footer
-   - **QSplitter** — tool stack (left) + tabbed viewer (right)
+   - **Sidebar** (fixed 228px) — brand area, nav list (15 items in 6 groups), footer
+   - **QSplitter** — tabbed viewer (left) + tool stack (right)
 4. **Navigation wiring** — connects sidebar clicks to tool switching
 5. **Theme loading** — applies saved dark/light preference
 
 #### Navigation System
 
-Tools are defined in `NAV_ITEMS` — a list of tuples:
+Tools are defined in `_NAV_GROUPS`, a list of sidebar groups, each with its tools:
 ```python
-NAV_ITEMS = [
-    (t("nav.split"),     "fa5s.cut",          TabDividir),
-    (t("nav.merge"),     "fa5s.layer-group",   TabJuntar),
-    (t("nav.rotate"),    "fa5s.sync-alt",      TabRotar),
-    # ... 10 more tools ...
+_NAV_GROUPS = [
+    ("nav.group.organize", [
+        ("nav.split", "fa5s.cut", TabDividir),
+        ("nav.merge", "fa5s.object-group", TabJuntar),
+        # ... 2 more tools ...
+    ]),
+    # ... 5 more groups ...
 ]
 ```
 
-Each tuple maps a translated name, a Font Awesome icon, and a Tab class. The sidebar `QListWidget` is populated from this list, and clicking an item calls `_on_nav_clicked()`.
+Each tool has a translation key, a Font Awesome icon and a Tab class. `NAV_ITEMS` is the flat list built from the groups, with the names translated, and its order is the order of the tool stack. Clicking an item in the sidebar `QListWidget` calls `_on_nav_clicked()`.
 
 #### Methods Reference
 
@@ -362,8 +361,7 @@ Each tuple maps a translated name, a Font Awesome icon, and a Tab class. The sid
 | Method | Parameters | Description |
 |--------|-----------|-------------|
 | `_on_nav_clicked(item)` | `QListWidgetItem` | Toggles tool visibility; shows tool stack or viewer |
-| `_open_tool_by_name(name)` | `name: str` | Opens a tool programmatically by its nav name |
-| `_try_auto_load(index)` | `index: int` | Calls `auto_load(path)` on the tool if viewer has a PDF |
+| `_try_auto_load(index)` | `index: int` | If the viewer has a PDF, passes its password to the tool and calls the tool's `auto_load(path)`, if it has one |
 | `_edit_tool_idx()` | — | Returns the index of TabEditar in NAV_ITEMS |
 
 **File Operations:**
@@ -372,7 +370,6 @@ Each tuple maps a translated name, a Font Awesome icon, and a Tab class. The sid
 |--------|-----------|-------------|
 | `_open_pdf()` | — | Opens file dialog, calls `_load_and_track()` |
 | `_load_and_track(path)` | `path: str` | Loads PDF; opens new tab if current tab has a document |
-| `_clear_recent()` | — | Clears recent files from config |
 
 **Page Navigation (workspace bar):**
 
@@ -388,30 +385,23 @@ Each tuple maps a translated name, a Font Awesome icon, and a Tab class. The sid
 
 | Method | Parameters | Description |
 |--------|-----------|-------------|
-| `_toggle_sidebar()` | — | Toggles sidebar visibility (fully hides/shows) |
+| `_toggle_sidebar()` | — | Cycles the sidebar: full, icons only, hidden |
 | `_toggle_fullscreen()` | — | Toggles fullscreen (F11): hides/shows workspace bar, sidebar, status bar |
 | `_start_presentation()` | — | Starts presentation mode (F5): opens `PresentationWidget` fullscreen |
 | `_toggle_theme()` | — | Switches dark↔light mode and saves preference |
 | `_apply_theme()` | — | Reapplies QSS, palette, and all icon colors |
 | `_set_status(msg)` | `msg: str` | Shows message in status bar |
 | `_show_language_menu()` | — | Shows language selection popup |
-| `_set_language(code, name)` | `code: str, name: str` | Changes language, shows restart message |
+| `_set_language(code, name)` | `code: str, name: str` | Asks to restart; if accepted, saves the language and restarts the app |
 
 **Drag & Drop:**
 
 | Method | Parameters | Description |
 |--------|-----------|-------------|
-| `dragEnterEvent(e)` | `QDragEnterEvent` | Accepts drop if dragged file is a PDF |
-| `dropEvent(e)` | `QDropEvent` | Opens dropped PDF via `_load_and_track()` |
+| `dragEnterEvent(e)` | `QDragEnterEvent` | Accepts the drop when a dragged item is a PDF or a folder |
+| `dropEvent(e)` | `QDropEvent` | Opens each dropped PDF, and the PDFs inside a dropped folder, with `_load_and_track()` |
 
-**Auto-Update:**
-
-| Method | Parameters | Description |
-|--------|-----------|-------------|
-| `_check_for_updates_async()` | — | Spawns QThread to check GitHub Releases API |
-| `_on_update_found()` | — | Called in worker thread when update exists |
-| `_notify_update()` | — | Shows update notification (main thread, via signal) |
-| `_show_update_dialog()` | — | Opens UpdateDialog for download + install |
+**Auto-Update:** in `UpdateController` (`app/update_controller.py`), not in the window. The window creates it with the update button and calls its `check_async()` 2 seconds after startup; the steps are in [Update Flow (Windows)](#update-flow-windows).
 
 ---
 
@@ -419,7 +409,7 @@ Each tuple maps a translated name, a Font Awesome icon, and a Tab class. The sid
 
 ### `app/base.py` — `BasePage(QWidget)`
 
-Abstract base class that all 13 tool tabs inherit from. Provides a consistent 3-section layout:
+Abstract base class that every tool tab but the visual editor inherits from. Provides a consistent 3-section layout:
 
 ```
 ┌──────────────────────────────┐
@@ -443,7 +433,6 @@ Abstract base class that all 13 tool tabs inherit from. Provides a consistent 3-
 | Method | Parameters | Description |
 |--------|-----------|-------------|
 | `__init__(icon, title, desc, action_text, status_fn)` | icon: str, title/desc/action_text: str, status_fn: callable | Creates layout with header, scroll area, action bar |
-| `_build()` | — | Override point — add widgets to `self._form` |
 | `_run()` | — | Override point — called when action button is clicked |
 | `paintEvent(event)` | — | Ensures stylesheet backgrounds render correctly |
 
@@ -461,9 +450,9 @@ Abstract base class that all 13 tool tabs inherit from. Provides a consistent 3-
 Central location for all color constants, version, and paths.
 
 ```python
-APP_VERSION = "1.7.9"
+APP_VERSION = "X.Y.Z"
 GITHUB_REPO = "nelsonduarte/PDFApps"
-DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
+DESKTOP = ...  # the Desktop folder; in a snap, the real home folder
 ```
 
 #### Dark Theme Colors
@@ -480,7 +469,7 @@ DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
 | `BG_INNER` | `#121B22` | Scroll area / canvas background |
 | `BORDER` | `#2A3944` | Borders and separators |
 | `TEXT_PRI` | `#E6F4F1` | Primary text |
-| `TEXT_SEC` | `#93A9A3` | Secondary / muted text |
+| `TEXT_SEC` | `#B0C4BE` | Secondary / muted text |
 
 #### Light Theme Colors
 
@@ -492,7 +481,7 @@ Prefixed with `_L`: `_LA` (accent), `_LB` (base bg), `_LS` (sidebar bg), `_LC` (
 
 ### `app/styles.py`
 
-Two complete Qt Style Sheets (~450 lines total): `STYLE` (dark) and `STYLE_LIGHT` (light). Both use Python f-string formatting with the color constants.
+Two complete Qt Style Sheets: `STYLE` (dark) and `STYLE_LIGHT` (light). Both use Python f-string formatting with the color constants.
 
 #### Key QSS Selectors
 
@@ -504,26 +493,16 @@ Two complete Qt Style Sheets (~450 lines total): `STYLE` (dark) and `STYLE_LIGHT
 | `#nav_list::item:selected` | Active tool | Teal accent background |
 | `#workspace_bar` | Top toolbar | Dark header with border-bottom |
 | `#workspace_title` | "Workspace" label | Bold, primary text |
-| `#workspace_badge` | Mode indicator | "Mode: Viewer" pill |
 | `#viewer_tabs` | Tab bar | Closable tabs |
-| `#viewer_nav_btn` | Toolbar icon buttons | 28×28, transparent bg, rounded hover |
 | `#content_area` | Tool stack container | — |
 | `#tool_header` | Tool header section | Icon + title + description |
-| `#th_icon` | Tool header icon button | 40×40, teal border |
 | `#action_bar` | Bottom action bar | Fixed at bottom of tool |
 | `#btn_primary` | Primary action button | Teal background, white text |
-| `#btn_danger` | Danger button | Red background |
 | `#drop_zone` | File drop widget | Dashed border, hover highlight |
 | `#theme_btn` | Theme/language/help buttons | 28×28, bordered |
 | `#page_input` | Page number input | Small text field in nav |
 | `QStatusBar` | Bottom status bar | Subtle text, thin |
 | `QSplitter::handle` | Splitter between panels | 1px, border color |
-
-#### Helper Function
-
-| Function | Parameters | Returns | Description |
-|----------|-----------|---------|-------------|
-| `_make_palette(dark)` | `dark: bool` | `QPalette` | Creates themed palette for dark/light mode |
 
 ---
 
@@ -533,7 +512,7 @@ Two complete Qt Style Sheets (~450 lines total): `STYLE` (dark) and `STYLE_LIGHT
 
 #### `DropFileEdit(QWidget)` — File Selector with Drag & Drop
 
-The primary input widget used by every tool. Supports both "open" mode (select existing file) and "save" mode (choose output path).
+The primary input widget, used by most tools. Supports both "open" mode (select existing file) and "save" mode (choose output path).
 
 **Signals:**
 
@@ -547,7 +526,9 @@ DropFileEdit(
     placeholder: str = None,   # hint text (e.g., "Drop PDF here")
     filters: str = None,       # file dialog filter (e.g., "PDF (*.pdf)")
     save: bool = False,        # True = save dialog, False = open dialog
-    default_name: str = "result.pdf"  # default filename for save dialog
+    default_name: str = "result.pdf",  # default filename for save dialog
+    *,
+    document: bool = False,    # True = the PDF the tool works on; the window loads it in the viewer
 )
 ```
 
@@ -557,16 +538,16 @@ DropFileEdit(
 |--------|---------|-------------|
 | `path()` | `str` | Returns the current file path (empty if none) |
 | `set_path(p)` | — | Sets path, updates UI display, emits `path_changed` |
-| `clear()` | — | Resets to placeholder state, emits `path_changed("")` |
+| `clear()` | — | Resets to placeholder state; does not emit `path_changed` |
 
 **Drag & Drop:**
-- `dragEnterEvent` — accepts if drag contains file URLs
-- `dropEvent` — extracts first URL, calls `set_path()`
+- `dragEnterEvent` — accepts when the first file has an extension of the filter
+- `dropEvent` — calls `set_path()` with the first accepted file, and says so when more than one was dropped
 - `_browse()` — opens native file dialog (save or open mode)
 
 #### `MultiDropWidget(QWidget)` — Multi-File Drop Zone
 
-Used by Merge and Import tools for accepting multiple files.
+Used by Merge for accepting several PDF files.
 
 **Constructor:**
 ```python
@@ -585,7 +566,7 @@ MultiDropWidget(on_drop_callback: callable)
 
 ### `app/utils.py`
 
-A collection of helper functions used across the application (~360 lines).
+A collection of helper functions used across the application.
 
 #### Resource Management
 
@@ -619,7 +600,7 @@ These create pre-styled widgets used by `BasePage` and tools:
 
 | Function | Signature | Returns | Description |
 |----------|-----------|---------|-------------|
-| `ToolHeader` | `(icon_name, title, desc)` | `QWidget` | Fixed header with icon button (40×40), title, and description |
+| `ToolHeader` | `(icon_name, title, desc)` | `QWidget` | Fixed header with icon button (36×36), title, and description |
 | `ActionBar` | `(btn_text, slot)` | `(QWidget, QPushButton)` | Bottom bar with primary action button |
 | `section` | `(text)` | `QLabel` | Uppercase section label |
 | `info_lbl` | `()` | `QLabel` | Empty info/status label |
@@ -669,6 +650,7 @@ _compress_pdf(
 | Class | Description |
 |-------|-------------|
 | `CancelledError` | Raised when user cancels a long-running operation |
+| `WrongPasswordError` | Raised when the stored password does not open the PDF |
 
 ---
 
@@ -676,7 +658,7 @@ _compress_pdf(
 
 ### `app/i18n.py`
 
-The translation system (~150 lines). All user-facing strings go through the `t()` function.
+The translation system. All user-facing strings go through the `t()` function.
 
 #### Core Function
 
@@ -684,7 +666,7 @@ The translation system (~150 lines). All user-facing strings go through the `t()
 from app.i18n import t
 
 t("app.name")                          # → "PDFApps"
-t("tool.split.desc")                   # → "Split a PDF into multiple files"
+t("tool.split.desc")                   # → "Split the PDF into multiple files by page ranges."
 t("update.available", version="1.8")   # → format string with kwargs
 ```
 
@@ -699,8 +681,8 @@ t("update.available", version="1.8")   # → format string with kwargs
 | `get_language` | `() -> str` | Returns active language code (e.g., `"pt"`) |
 | `set_language` | `(lang: str)` | Changes language and saves to config |
 | `available_languages` | `() -> list[str]` | Returns list of available language codes |
-| `get_recent_files` | `() -> list[str]` | Returns recent file paths from config (max 10) |
-| `add_recent_file` | `(path: str)` | Adds path to recent list (deduplicates, max 10) |
+| `get_recent_files` | `() -> list[str]` | Returns recent file paths from config |
+| `add_recent_file` | `(path: str)` | Adds path to recent list (deduplicates, at most `max_recent_files`) |
 
 #### Internal Functions
 
@@ -708,15 +690,15 @@ t("update.available", version="1.8")   # → format string with kwargs
 |----------|-------------|
 | `_load_translations()` | Loads `translations.json` into global `_TRANSLATIONS` dict |
 | `_detect_system_language()` | Detects OS language via Windows `kernel32.GetUserDefaultUILanguage()` or `locale.getlocale()` |
-| `_load_config_language()` | Reads saved language from `~/.pdfapps_config.json` |
+| `_load_config_language()` | Reads saved language from the config file |
 | `_save_config_language(lang)` | Writes language to config file |
 
 #### Language Detection Priority
 
-1. Saved preference in `~/.pdfapps_config.json`
+1. Saved preference in the config file
 2. Windows API: `kernel32.GetUserDefaultUILanguage()` → maps LCID to language code
 3. Unix: `locale.getlocale()` → extracts language prefix
-4. Fallback order: PT → ES → FR → DE → ZH → IT → NL → EN
+4. Otherwise: English
 
 #### `app/translations.json` Structure
 
@@ -729,10 +711,10 @@ t("update.available", version="1.8")   # → format string with kwargs
     "workspace.title": "Workspace",
     "nav.split": "Split",
     "tool.split.name": "Split PDF",
-    "tool.split.desc": "Split a PDF into multiple files",
-    "tool.split.btn": "Split",
-    "tool.split.source": "Source PDF",
-    "update.available": "Version {version} is available!",
+    "tool.split.desc": "Split the PDF into multiple files by page ranges.",
+    "tool.split.btn": "Split PDF",
+    "tool.split.source": "Source file",
+    "update.available": "A new version ({version}) is available!",
     ...
   },
   "pt": { ... },
@@ -756,10 +738,10 @@ t("update.available", version="1.8")   # → format string with kwargs
 #### How to Add a New Language
 
 1. Add a new block in `translations.json` with the language code as key
-2. Add the code to `_lang_labels` dict in `app/window.py`
-3. Add installer/uninstaller translations in `installer.py` (`_INSTALLER_STRINGS`)
-4. Add website translations in `docs/index.html` (the `const T = {...}` block)
-5. Update the LCID mapping in `_detect_system_language()` if needed
+2. In `app/window.py`, add the code to `_lang_labels`, `_langs` and `_labels`
+3. Add the installer and uninstaller texts: `_INSTALLER_STRINGS` in `installer.py` and `_UNINSTALL_STRINGS` in `uninstaller.py`
+4. Add the code to the system language detection: `_detect_system_language()` in `app/i18n.py` and `_detect_lang()` in `installer.py` and `uninstaller.py`
+5. Add its Tesseract language to `UI_TO_TESSERACT` in `app/tools/_ocr_langs.py`
 
 ---
 
@@ -777,13 +759,13 @@ The viewer UI wrapper. Each open tab in the viewer holds one `PdfViewerPanel`.
 ┌──────────────────────────────────────────────────┐
 │ QSplitter (horizontal)                           │
 │ ┌──────────┬──────────────────────────────────┐  │
-│ │ TOC tree │ _SelectCanvas (scroll area)      │  │
-│ │ (hidden  │ continuous page scroll           │  │
-│ │  if no   │                                  │  │
-│ │  outline)│                                  │  │
+│ │ Contents │ _SelectCanvas (scroll area)      │  │
+│ │ (if any) │ continuous page scroll           │  │
+│ │ and      │                                  │  │
+│ │ Pages    │                                  │  │
 │ └──────────┴──────────────────────────────────┘  │
 ├──────────────────────────────────────────────────┤
-│ [🔍 Search input] [▲] [▼] [✕]  n/m results      │  ← hidden by default
+│ [🔍 Search input] [▲] [▼] [✕]  n/m results       │  ← hidden by default
 ├──────────────────────────────────────────────────┤
 │ Selection status: "Drag to select and copy"      │
 └──────────────────────────────────────────────────┘
@@ -801,8 +783,8 @@ The viewer UI wrapper. Each open tab in the viewer holds one `PdfViewerPanel`.
 `[[level, title, page], ...]`. Builds a `QTreeWidget` hierarchy using a stack to
 track levels. Each item stores the 0-indexed page in `Qt.ItemDataRole.UserRole`.
 On click, `_on_toc_clicked` calls `_canvas.scroll_to_page(idx)` and sets the
-scrollbar value. The panel and `_toc_top_btn` (in MainWindow) are hidden if the
-PDF has no outline.
+scrollbar value.
+When the PDF has no outline, the Contents tab and `_toc_top_btn` (in MainWindow) are hidden; the Pages tab (thumbnails) stays.
 
 #### Night reading mode
 
@@ -846,14 +828,14 @@ app + night-mode PDF or vice versa. State is per-`_SelectCanvas` (per tab).
 
 | Method | Description |
 |--------|-------------|
-| `_print_pdf()` | Opens system print dialog and renders all pages |
+| `_print_pdf()` | Opens the print dialog and prints the chosen pages, in the chosen order and number of copies |
 | `update_theme(dark)` | Updates all icon colors for theme change |
 | `_on_text_copied(text)` | Shows "Copied!" status for 4 seconds |
 | `eventFilter(obj, event)` | Handles Ctrl+Wheel zoom and viewport resize |
 
 ### `app/viewer/canvas.py` — `_SelectCanvas(QWidget)`
 
-The low-level continuous-scroll PDF renderer (~450 lines). This is the most performance-critical component.
+The low-level continuous-scroll PDF renderer. This is the most performance-critical component.
 
 #### Constants
 
@@ -874,7 +856,7 @@ _SelectCanvas
 │       ├── w, h: int                 # page dimensions at current zoom
 │       ├── pixmap: QPixmap | None    # rendered image (None = not yet rendered)
 │       ├── words: list | None        # text words for search/selection
-│       └── annots: list[(QRect, str)]# PDF annotations
+│       └── annots: list[(pymupdf.Rect, str)]# PDF annotations
 │
 ├── QThreadPool (max 2 workers)
 │   └── _PageJob (QRunnable)          # renders one page in background
@@ -892,6 +874,7 @@ _SelectCanvas
 |--------|------|-------------|
 | `zoom_changed` | `Signal(int)` | Current zoom percentage (e.g., 150) |
 | `text_copied` | `Signal(str)` | Text copied to clipboard (empty if no text layer) |
+| `doc_replaced` | `Signal(object)` | The document was closed and reopened; carries the new one |
 
 #### Key Methods
 
@@ -917,7 +900,7 @@ _SelectCanvas
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `set_search_highlights` | `(highlights: list, current: int=-1)` | Sets search result rects to paint. Each item: `(page_idx, QRect)`. |
+| `set_search_highlights` | `(highlights: list, current: int=-1)` | Sets search result rects to paint. Each item: `(page_idx, pymupdf.Rect)`, in PDF points. |
 
 **Rendering Pipeline (internal):**
 
@@ -966,7 +949,7 @@ A standalone fullscreen widget for slideshow-style PDF viewing. Launched via F5 
 - Opens as a **top-level window** (`Qt.WindowType.Window`) in fullscreen state
 - Renders one page at a time, scaled to fit the screen
 - Black background with the page centered
-- Cursor hidden for a clean presentation look
+- Cursor hidden at the start; it shows when the mouse moves. The pen, highlighter and eraser have their own cursors, and the laser pointer shows a red dot instead
 
 **Keyboard Navigation:**
 
@@ -977,6 +960,9 @@ A standalone fullscreen widget for slideshow-style PDF viewing. Launched via F5 
 | `Home` | First page |
 | `End` | Last page |
 | `Escape` | Close presentation |
+| `P`, `H`, `E`, `L` | Pen, highlighter, eraser, laser pointer |
+| `C` | Clear the annotations of the page |
+| `1` to `6` | Color of the pen or highlighter |
 
 **Page counter overlay:** Shows `"3 / 15"` at the bottom center, auto-hides after 3 seconds via `QTimer`, re-shown on every page change.
 
@@ -984,8 +970,8 @@ A standalone fullscreen widget for slideshow-style PDF viewing. Launched via F5 
 
 | Method | Description |
 |--------|-------------|
-| `__init__(path, password, start_page, total_pages)` | Creates widget, initialises all attributes before `setWindowState` (avoids `resizeEvent` crash) |
-| `_render()` | Opens PyMuPDF doc, renders current page at screen-fit zoom × DPR, stores pixmap |
+| `__init__(path, password, start_page, total_pages, dark_mode=True)` | Creates widget, initialises all attributes before `setWindowState` (avoids `resizeEvent` crash) |
+| `_render()` | Renders the current page at screen-fit zoom × DPR and stores the pixmap; the document is opened once, in `__init__` |
 | `_update_counter()` | Updates counter label text and position, starts hide timer |
 | `paintEvent(_)` | Fills black, draws centered pixmap |
 | `keyPressEvent(e)` | Handles all navigation keys |
@@ -1005,11 +991,11 @@ Fullscreen is handled directly in `MainWindow._toggle_fullscreen()`:
 
 ## Editor System
 
-The editor is split into three files: the tool tab (UI + logic), the canvas (rendering + interaction), and dialogs.
+The editor is split into five files: the tool tab (UI + logic), the canvas (rendering + interaction), the dialogs, and two without Qt that write the edits to the PDF, `apply_edits.py` and `text_reinsert.py`.
 
 ### `app/editor/tab.py` — `TabEditar(QWidget)`
 
-The visual PDF editor tool (~650 lines). Does **not** inherit from `BasePage` — it has its own layout because the editor needs a canvas + control panel side-by-side.
+The visual PDF editor tool. Does **not** inherit from `BasePage` — it has its own layout because the editor needs a canvas + control panel side-by-side.
 
 #### Layout
 
@@ -1021,15 +1007,16 @@ The visual PDF editor tool (~650 lines). Does **not** inherit from `BasePage` �
 │ PdfEditCanvas            │ ┌───────────────────────────┐ │
 │ (QScrollArea)            │ │ PDF file selector         │ │
 │                          │ │ Page navigation (‹ n/m ›) │ │
-│ Shows current page       │ │                           │ │
-│ with overlays drawn      │ │ Mode buttons:             │ │
-│ on top                   │ │  [Redact/Censor]          │ │
+│ Shows all pages in       │ │                           │ │
+│ continuous scroll, with  │ │ Mode buttons:             │ │
+│ overlays drawn on top    │ │  [Redact/Censor]          │ │
 │                          │ │  [Add Text]               │ │
 │                          │ │  [Add Image]              │ │
 │                          │ │  [Highlight]              │ │
 │                          │ │  [Note/Comment]           │ │
 │                          │ │  [Fill Forms]             │ │
-│                          │ │  [Edit Text]              │ │
+│                          │ │  [Signature]              │ │
+│                          │ │  [Draw]                   │ │
 │                          │ │  [Select]                 │ │
 │                          │ │                           │ │
 │                          │ │ [Undo] [Redo] [Clear]     │ │
@@ -1044,14 +1031,16 @@ The visual PDF editor tool (~650 lines). Does **not** inherit from `BasePage` �
 | # | Mode | Mouse Action | Creates Overlay | Dialog |
 |---|------|-------------|----------------|--------|
 | 1 | Redact/Censor | Draw rectangle | `{type: "redact", rect, fill, page}` | — |
-| 2 | Add Text | Click point | `{type: "text", point, text, size, color, page}` | `_TextDialog` |
+| 2 | Add Text | Click point | `{type: "text", point, text, size, color, font, page}` | inline |
 | 3 | Add Image | Draw rectangle | `{type: "image", rect, path, page}` | File picker |
 | 4 | Highlight | Draw rectangle | `{type: "highlight", rect, color, page}` | — |
 | 5 | Note/Comment | Click point | `{type: "note", point, text, page}` | `_NoteDialog` |
 | 6 | Fill Forms | Auto-detect | Form field table | — |
-| 7 | Edit Text | Click on text | `{type: "text_edit", bbox, old, new, page}` | `_TextEditDialog` |
-| 8 | Signature | Draw rectangle | `{type: "signature", rect, path, page}` | `_SignatureDialog` |
+| 7 | Signature | Draw rectangle | `{type: "signature", rect, path, page}` | `_SignatureDialog` |
+| 8 | Draw | Drag freehand | `{type: "draw", points, color, width, page}` | — |
 | 9 | Select | Text selection | — | — |
+
+In Add Text, a click on existing text edits it in place (`{type: "text_edit", ...}`).
 
 #### Overlay System
 
@@ -1085,12 +1074,14 @@ Overlays are painted by `PdfEditCanvas.paintEvent()` on top of the PDF pixmap. W
 | Method | Description |
 |--------|-------------|
 | `_on_mode_btn(btn)` | Handles mode button click, updates cursor and canvas state |
-| `_on_rect(pdf_rect)` | Called when user draws a rectangle on canvas |
-| `_on_point(pdf_pt)` | Called when user clicks a point on canvas |
+| `_on_rect(page_idx, pdf_rect)` | Called when user draws a rectangle on canvas |
+| `_on_point(page_idx, pdf_pt)` | Called when user clicks a point on canvas |
+| `_on_stroke(page_idx, pdf_points)` | Called when user finishes a freehand stroke |
+| `_on_text_edit_committed(page_idx, edit)` | Called when text written or edited on the page is confirmed |
 | `_add(edit)` | Adds edit dict to `_pending` list, clears redo stack |
 | `_undo()` | Removes last edit, pushes to redo stack |
 | `_redo()` | Pops from redo stack, pushes to pending |
-| `_on_note_deleted(overlay)` | Removes deleted note from pending list |
+| `_on_note_deleted(overlay)` | Removes the note from the pending list; for a note already in the PDF, also queues its deletion |
 | `_clear_pending()` | Clears all pending edits and redo stack |
 | `_pick_image()` | Opens image file picker (for Add Image mode) |
 
@@ -1098,7 +1089,7 @@ Overlays are painted by `PdfEditCanvas.paintEvent()` on top of the PDF pixmap. W
 
 | Method | Description |
 |--------|-------------|
-| `_run()` | Applies all pending edits to PDF via PyMuPDF and saves to user-selected path |
+| `_run(*, always_ask=False)` | Applies all pending edits to PDF via PyMuPDF and saves to user-selected path |
 | `_apply_forms(out)` | Applies form field changes from the table widget |
 
 **Navigation:**
@@ -1127,15 +1118,18 @@ Continuous-scroll canvas for the editor. Renders all pages vertically with a 4px
 | `point_clicked` | `Signal(int, object)` | User clicked a point (page_idx, pymupdf.Point in PDF coords) |
 | `note_deleted` | `Signal(dict)` | User deleted a note overlay via context menu |
 | `zoom_changed` | `Signal(int)` | Zoom percentage changed |
+| `stroke_finished` | `Signal(int, object)` | User finished a freehand stroke (page_idx, list of (x, y) tuples in PDF coords) |
+| `text_edit_committed` | `Signal(int, dict)` | User confirmed a change to existing text (page_idx, edit) |
+| `text_inserted` | `Signal(int, dict)` | User confirmed new text (page_idx, edit) |
 
 #### Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `load` | `(path: str)` | Opens PDF with PyMuPDF, renders first page |
-| `set_page` | `(idx: int)` | Sets current page index (used by tab navigation) |
+| `load` | `(path: str, password: str = "")` | Opens PDF with PyMuPDF, lays out all pages and renders the visible ones in the background |
+| `set_page` | `(idx: int)` | Sets the current page index; does not scroll |
 | `set_overlays` | `(overlays: list)` | Sets ALL overlay dicts to paint (all pages) |
-| `set_select_mode` | `(active: bool)` | Toggles text selection cursor |
+| `set_select_mode` | `(active: bool)` | Marks the drag as a text selection (blue rectangle) |
 | `get_span_at` | `(page_idx, pdf_pt) -> dict\|None` | Returns closest text span on given page |
 | `close_doc` | `()` | Fully closes document and resets canvas |
 | `release_doc` | `()` | Closes PyMuPDF doc to release file lock |
@@ -1143,11 +1137,10 @@ Continuous-scroll canvas for the editor. Renders all pages vertically with a 4px
 | `page_count` | `() -> int` | Total pages |
 | `scroll_to_page` | `(idx: int) -> int` | Returns Y offset for a page index |
 | `page_at_y` | `(y: int) -> int` | Returns page index at Y position |
-| `_render` | `()` | Renders ALL pages at zoom × DPR, stacked vertically |
 | `_page_and_local` | `(sx, sy) -> (page_idx, lx, ly)` | Converts screen coords to page-local coords |
 | `_to_pdf` | `(page_idx, sx, sy)` | Converts page-local screen → PDF coordinates |
 | `paintEvent` | `(_)` | Paints all page pixmaps + overlays with page Y offsets |
-| `mouseReleaseEvent` | `(e)` | Emits `rect_selected(page_idx, rect)` or `point_clicked(page_idx, point)` |
+| `mouseReleaseEvent` | `(e)` | Emits `rect_selected(page_idx, rect)`, `point_clicked(page_idx, point)` or `stroke_finished(page_idx, points)` |
 | `contextMenuEvent` | `(e)` | Right-click menu to delete note annotations |
 
 ### `app/editor/dialogs.py` — Editor Dialogs
@@ -1155,46 +1148,66 @@ Continuous-scroll canvas for the editor. Renders all pages vertically with a 4px
 | Dialog | Purpose | Key Attributes |
 |--------|---------|---------------|
 | `_PdfPasswordDialog` | Password input for encrypted PDFs | `.password()` → str |
-| `_TextDialog` | New text insertion (text, size, color) | `.edit` (QLineEdit), `.font_size` (QSpinBox), `.color_tuple()` → RGB |
-| `_TextEditDialog` | Edit existing text (shows original) | `.new_text()` → str |
 | `_NoteDialog` | Note/comment input | `.edit` (QTextEdit) |
 | `_SignatureDialog` | Create signature (3 tabs: draw/type/import) | `.result_path()` → str (PNG path) |
 | `_SignatureCanvas` | Freehand drawing widget (used inside `_SignatureDialog`) | `.to_image()` → QImage, `.is_empty()`, `.clear()` |
+
+`_TextDialog` and `_TextEditDialog` are still in the file, but the app no longer opens them: Add Text writes directly on the page.
 
 ---
 
 ## Tool System
 
-All tools live in `app/tools/` and inherit from `BasePage`. They follow the same pattern:
+All tools but the visual editor live in `app/tools/` and inherit from `BasePage`. A new tool follows this pattern:
 
 ```python
 from app.base import BasePage
-from app.widgets import DropFileEdit
-from app.utils import section, info_lbl
 from app.i18n import t
+# The PDF work, in a module that does not import PySide6
+from app.pdf_ops.my_tool import process_pdf
+from app.widgets import DropFileEdit
+
 
 class TabMyTool(BasePage):
     def __init__(self, status_fn):
         super().__init__(
-            icon="fa5s.icon-name",
-            title=t("tool.mytool.name"),
-            desc=t("tool.mytool.desc"),
-            btn_text=t("tool.mytool.btn"),
+            icon="fa5s.wrench",
+            title=t("tool.my_tool.name"),
+            desc=t("tool.my_tool.desc"),
+            action_text=t("tool.my_tool.btn"),
             status_fn=status_fn,
         )
         # Add widgets to self._form
-        self._src = DropFileEdit(t("tool.mytool.source"))
+        self._src = DropFileEdit(t("tool.my_tool.source"), document=True)
+        self._out = DropFileEdit(save=True)
         self._form.addWidget(self._src)
-        # ... options, output selector, etc.
+        self._form.addWidget(self._out)
+        # ... options, etc.
 
     def _run(self):
         # Called when action button is clicked
-        path = self._src.path()
-        if not path:
+        src = self._src.path()
+        if not src or not self._maybe_prompt_password(src):
             return
-        # Process PDF...
-        self._status(t("app.ready"))
+        out = self._resolve_output_file_guarded(self._out, src)
+        if not out:
+            return
+        password = self._pdf_password
+
+        def do_work(worker):  # runs in a worker thread: no widgets here
+            # None means cancelled: return something else when it is done
+            return process_pdf(src, out, password,
+                               report=worker.progress.emit,
+                               should_cancel=worker.is_cancelled)
+
+        def on_done(_result):
+            self._status(t("app.ready"))
+
+        self._run_background(do_work, total=100,
+                             label=t("tool.my_tool.name"), on_done=on_done)
 ```
+
+`process_pdf` opens `src` itself and checks the password: when `doc.needs_pass and not doc.authenticate(password)`, the file is still locked, so raise an exception defined in the module (`WrongPasswordError` is in `app/utils.py`, which imports PySide6). It calls `report(percent, text)` with 0 to 100, returns `None` when `should_cancel()` is true, and returns something else when it is done. It saves with `atomic_pdf_write(doc, out, sources=[src], save_opts={"encryption": pymupdf.PDF_ENCRYPT_KEEP})` from `app/pdf_io.py`, which keeps the password of the source, and closes `doc` in a `finally`.
 
 ### Tool Reference
 
@@ -1204,19 +1217,21 @@ class TabMyTool(BasePage):
 | 2 | `TabJuntar` | `merge.py` | pypdf | Merge multiple PDFs. Drag-reorder list + move up/down buttons. |
 | 3 | `TabRotar` | `rotate.py` | pypdf | Rotate pages of the PDF open in the active tab. Page range input + angle combo (90° to the right / 180° / 90° to the left). Rotate button, no toast. |
 | 4 | `TabExtrair` | `extract.py` | pypdf | Extract page subsets. Page range input. |
-| 5 | `TabReordenar` | `reorder.py` | pypdf | Drag-reorder pages. Visual page list with up/down/delete/reset. |
+| 5 | `TabReordenar` | `reorder.py` | pypdf | Drag-reorder pages. Page list with up/down/delete/reset. |
 | 6 | `TabComprimir` | `compress.py` | gs/PyMuPDF/pikepdf | 3-pass compression. Level combo (Extreme/Recommended/Low). Shows before/after sizes. |
 | 7 | `TabEncriptar` | `encrypt.py` | pypdf | Encrypt/decrypt. Mode toggle, owner + user password fields. |
 | 8 | `TabMarcaDagua` | `watermark.py` | pypdf | Overlay watermark PDF. Layer position (below/above content). |
 | 9 | `TabOCR` | `ocr.py` | pytesseract/PyMuPDF | Add text layer to scanned PDFs. Language combo listing the languages `tesseract --list-langs` reports, first selected by the UI language. Progress dialog. |
-| 10 | `TabConverter` | `convert.py` | PyMuPDF/docx | Export to PNG/JPG/DOCX/TXT. DPI selection for images. Output folder. |
+| 10 | `TabConverter` | `convert.py` | PyMuPDF/docx | Export to PNG/JPG/DOCX/TXT/PPTX/XLSX/HTML/EPUB. DPI selection for images. Output folder. |
 | 11 | `TabEditar` | `editor/tab.py` | PyMuPDF | Visual editor (see [Editor System](#editor-system)). Not a BasePage subclass. |
-| 12 | `TabImport` | `import_pdf.py` | PyMuPDF/PIL | Import TXT/images/Markdown → PDF. Type combo, file list. Batch support. |
-| 13 | `TabInfo` | `info.py` | pypdf | Read-only metadata display: path, size, pages, author, title, dates, fonts, encryption. |
+| 12 | `TabImport` | `import_pdf.py` | PyMuPDF/PIL | Import TXT/images/Markdown/DOCX/PPTX/XLSX/HTML/EPUB → PDF. Type combo, file list. Batch support. |
+| 13 | `TabInfo` | `info.py` | pypdf | Read-only metadata display: path, size, pages, author, title, dates, page size, encryption. |
+| 14 | `TabPageNumbers` | `page_numbers.py` | PyMuPDF | Add page numbers. Position, format, font size, starting number, first page and pages to number. |
+| 15 | `TabNUp` | `nup.py` | PyMuPDF | Several pages per sheet (2, 4, 6, 9 or 16). Paper size and orientation. |
 
 ### Adding a New Tool
 
-1. Create `app/tools/my_tool.py` with a class inheriting `BasePage`
+1. Create `app/tools/my_tool.py` with a class inheriting `BasePage`, and `app/pdf_ops/my_tool.py` with its PDF work, as in the example above
 2. Add translation keys to `app/translations.json` (all 8 languages):
    ```json
    "nav.my_tool": "My Tool",
@@ -1225,13 +1240,13 @@ class TabMyTool(BasePage):
    "tool.my_tool.btn": "Run",
    "tool.my_tool.source": "Source PDF"
    ```
-3. Import and register in `app/window.py` → `NAV_ITEMS`:
+3. Import it in `app/window.py` and add it to its group in `_NAV_GROUPS`:
    ```python
    from app.tools.my_tool import TabMyTool
-   # Add to NAV_ITEMS list:
-   (t("nav.my_tool"), "fa5s.icon-name", TabMyTool),
+
+   ("nav.my_tool", "fa5s.wrench", TabMyTool),
    ```
-4. The tool automatically appears in the sidebar and integrates with navigation, theme switching, and auto-load.
+4. The tool then appears in the sidebar and follows the theme. To open with the PDF of the viewer already loaded, it also needs an `auto_load(path)` method, which the window calls when the tool opens (see `TabPageNumbers.auto_load`). The window defines 15 tool shortcuts and asserts that limit, so a 16th tool needs that code changed too.
 
 ---
 
@@ -1245,9 +1260,9 @@ Checks for updates via the GitHub Releases API and downloads/installs them.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `check_for_update` | `() -> dict \| None` | Fetches latest release from GitHub API. Returns release dict if remote version > local, else `None`. |
+| `check_for_update` | `(cancel_holder: dict \| None = None) -> dict \| None` | Fetches latest release from GitHub API. Returns the release dict if the remote version is newer, else `None`; always `None` where another updater is in charge (Microsoft Store, Snap, Flatpak, AUR). |
 | `_find_asset` | `(release: dict) -> dict \| None` | Finds platform-specific binary: `PDFAppsSetup.exe` (Win), `PDFApps-macOS.dmg`, `PDFApps-Linux-x86_64.tar.gz` |
-| `_download` | `(url, dest, signals)` | Downloads file with progress reporting. Emits `signals.progress(0-100)`, `signals.finished(path)`, or `signals.error(msg)`. |
+| `_download` | `(url, dest, signals, expected_hash=None, cancel_holder=None)` | Downloads the file and checks its SHA256. Refuses a URL that is not HTTPS and a release with no published hash. Emits `signals.progress(0-100)`, then `signals.finished(path)`, `signals.error(msg)` or `signals.cancelled()`. |
 | `_apply_update_windows` | `(downloaded_installer: str)` | Runs installer with `ShellExecuteW(None, "runas", ...)`. Raises `OSError` if return ≤ 32. |
 | `_apply_update_macos_dmg` | `(dmg_path: str)` | Opens the `.dmg` for the user to drag the new `.app` to Applications, then quits. |
 | `_replaces_running_binary` | `(asset_name: str) -> bool` | Whether this update swaps the executable and `os.execve()`s into it (Linux). Decided by the asset's name, never by the download's temp path. |
@@ -1272,6 +1287,7 @@ The Linux self-update, with no Qt import. Every message it raises is translated,
 | `progress` | `Signal(int)` | Download progress 0-100 |
 | `finished` | `Signal(str)` | Download completed (path to file) |
 | `error` | `Signal(str)` | Download failed (error message) |
+| `cancelled` | `Signal()` | User closed the dialog during the download |
 
 **`UpdateDialog(QDialog)`** — download and install UI:
 
@@ -1297,7 +1313,7 @@ The Linux self-update, with no Qt import. Every message it raises is translated,
 
 Both use **tkinter** (not PySide6) so they run as lightweight standalone executables.
 
-### `installer.py` (~970 lines)
+### `installer.py`
 
 Cross-platform GUI installer with:
 
@@ -1306,9 +1322,9 @@ Cross-platform GUI installer with:
   1. Copy `PDFApps.exe` and `PDFAppsUninstall.exe` to chosen folder
   2. Create desktop shortcut (optional)
   3. Create Start Menu / application menu entry (optional)
-  4. Register PDF file association in Windows registry (optional)
-  5. Download and install Tesseract OCR (optional)
-  6. Download and install Ghostscript (optional)
+  4. Download and install Tesseract OCR (optional)
+  5. Download and install Ghostscript (optional)
+  6. Register the PDF file association (Windows and Linux)
 
 - **Platform-specific behavior:**
   - **Windows:** Registry keys (`HKCU\Software\PDFApps`, ProgID `PDFApps.Document`), shortcuts via shell
@@ -1317,16 +1333,16 @@ Cross-platform GUI installer with:
 
 - **Self-elevation:** Calls `ShellExecuteW("runas")` at startup if not already admin (Windows only). The spec has `uac_admin=False`.
 
-### `uninstaller.py` (~230 lines)
+### `uninstaller.py`
 
 - Confirmation dialog → removes installation folder, shortcuts, registry entries
 - 8-language support with same OS detection
 
 ### PyInstaller Specs
 
-**`installer.spec`** — bundles `PDFApps.exe` + `PDFAppsUninstall.exe` + `icon.ico` as data files. Excludes PySide6/pypdf/qtawesome (not needed). **`uac_admin=False`**.
+**`installer.spec`** — bundles `PDFApps.exe` + `PDFAppsUninstall.exe` + `icon.ico` as data files. Excludes PySide6/pypdf/qtawesome/PIL (not needed). **`uac_admin=False`**.
 
-**`uninstaller.spec`** — bundles `icon.ico`. Excludes PySide6/pypdf/qtawesome.
+**`uninstaller.spec`** — bundles `icon.ico`. Excludes PySide6/pypdf/qtawesome/PIL.
 
 ---
 
@@ -1360,26 +1376,7 @@ The main app spec (`pdfapps.spec`) must explicitly include:
 
 ### Version Bumping
 
-Before any release, update version in **all three** locations:
-
-| File | Field |
-|------|-------|
-| `app/constants.py` | `APP_VERSION = "X.Y.Z"` |
-| `installer.py` | `APP_VERSION = "X.Y.Z"` |
-| `docs/index.html` | `v1.X.Y` in hero section |
-
-### Release Workflow
-
-```bash
-# 1. Bump version in all 3 files
-# 2. Commit
-git add app/constants.py installer.py docs/index.html
-git commit -m "chore: bump version to v1.8.0"
-
-# 3. Tag and push — triggers CI
-git tag v1.8.0
-git push origin main v1.8.0
-```
+Before any release, the version changes in 13 files. The script in the "Bump version everywhere" step of `.github/workflows/release.yml` changes them all. Run the script on a branch and open a pull request; the workflow itself commits, tags and pushes without one. After the merge, a `vX.Y.Z` tag on `main` starts the build below.
 
 ### CI/CD (`.github/workflows/build.yml`)
 
@@ -1400,19 +1397,18 @@ Only these three are release assets, the names `app/updater.py` downloads. The `
 ### PDF Loading (Viewer)
 
 ```
-User opens PDF (file dialog / drag & drop / CLI argument / recent menu)
+User opens PDF (file dialog / drag & drop / CLI argument)
   │
   ▼
 MainWindow._load_and_track(path)
   ├── If current tab has a document → _add_viewer_tab(path) (new tab)
   └── PdfViewerPanel.load(path)
-        ├── If encrypted → show _PdfPasswordDialog
-        ├── Open pymupdf.Document(path, password)
+        ├── Open the file with PyMuPDF
+        ├── If encrypted → ask for the password (_PdfPasswordDialog)
         ├── Update header (filename, page count)
         └── _SelectCanvas.load(doc)
               ├── Create _PageEntry slots (one per page)
               ├── Calculate page layouts at current zoom
-              ├── Render first page synchronously
               └── _schedule_visible()
                     ├── Determine viewport + buffer range
                     └── Queue _PageJob for each unrendered page
@@ -1431,7 +1427,7 @@ User selects tool from sidebar
 MainWindow._on_nav_clicked(item)
   ├── stack.setCurrentIndex(row)     # show tool UI
   ├── stack.setVisible(True)          # show tool stack
-  ├── _tab_container.setVisible(False)# hide viewer
+  ├── _tab_container.setVisible(...)  # only the editor hides the viewer
   └── _try_auto_load(row)            # load current PDF if tool supports it
         │
         ▼
@@ -1454,15 +1450,15 @@ User clicks theme button (☀ / 🌙)
   ▼
 MainWindow._toggle_theme()
   ├── self._dark_mode = not self._dark_mode
-  └── _apply_theme()
-        ├── Set QSS globally: STYLE or STYLE_LIGHT
-        ├── Update QPalette via _make_palette(dark)
-        ├── Recreate sidebar toggle button icons
-        ├── Update all sidebar nav icons with new color
-        ├── Update all workspace bar button icons
-        ├── Call update_theme(dark) on every PdfViewerPanel
-        ├── Call update_theme(dark) on TabEditar
-        └── Save preference to ~/.pdfapps_config.json
+  ├── _apply_theme()
+  │     ├── Set QSS globally: STYLE or STYLE_LIGHT
+  │     ├── Update QPalette via _make_palette(dark)
+  │     ├── Recreate sidebar toggle button icons
+  │     ├── Update all sidebar nav icons with new color
+  │     ├── Update all workspace bar button icons
+  │     ├── Call update_theme(dark) on every PdfViewerPanel
+  │     └── Call update_theme(dark) on the tools that have it, the file fields and the open presentation
+  └── Save the preference to the config file
 ```
 
 ### Compression Pipeline
@@ -1496,17 +1492,17 @@ _compress_pdf(src, dst, level, progress_fn)
 App startup
   │
   ▼
-MainWindow._check_for_updates_async()
+UpdateController.check_async()
   └── QThread → check_for_update()
         ├── GET https://api.github.com/repos/.../releases/latest
         ├── Compare tag_name vs APP_VERSION
-        └── If newer → emit _update_ready signal
+        └── If newer → emit the worker's done signal
               │
               ▼
-        _notify_update() → show notification dialog
+        _notify_update() → show the update button and ask to install
               │
               ▼
-User clicks update button → UpdateDialog
+User says yes or clicks the update button → show_update_dialog() → UpdateDialog
   ├── _start_download() → QThread → _download()
   │     ├── Downloads PDFAppsSetup.exe to temp dir
   │     └── Progress bar updates via signals
@@ -1587,7 +1583,7 @@ The PR comment is posted via the `gh` CLI (no third-party action), so there is n
 
 ### Before a Release
 
-- [ ] Version bumped in all 3 locations (`constants.py`, `installer.py`, `docs/index.html`)
+- [ ] Version bumped by the script (13 files)
 - [ ] All translation keys present in all 8 languages
 - [ ] Tested in both dark and light mode
 - [ ] Tested tool execution with real PDFs

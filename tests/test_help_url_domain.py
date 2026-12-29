@@ -19,10 +19,10 @@ redesign*, not in the later migration to Cloudflare Pages. The migration
 changed the canonical host to ``pdf-apps.com`` but was not the cause; do
 not re-attribute this to Cloudflare.
 
-Why the breakage is silent, and therefore why this test exists: the old
-``nelsonduarte.github.io/PDFApps/`` host still answers **200**. It does not
-404, and it is not a stale snapshot either: it now serves the current
-five-page content, whose navigation no longer contains a ``#guide`` anchor.
+Why the breakage is silent, and therefore why this test exists: when it was
+written, the old ``nelsonduarte.github.io/PDFApps/`` host still answered
+**200**. It was not a stale snapshot either: it served the then-current
+five-page content, whose navigation no longer contained a ``#guide`` anchor.
 An unknown fragment is not an error in HTTP or in any browser, so the user
 silently landed at the top of a page that no longer had the section, with
 nothing anywhere to signal the link was dead. No status code, no log, no

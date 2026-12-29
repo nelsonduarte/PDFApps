@@ -14,12 +14,12 @@ LANGS = ['en-us', 'pt-pt', 'es-es', 'fr-fr', 'de-de', 'zh-cn', 'it-it', 'nl-nl']
 # ============================================================
 DESCRIPTION = {}
 
-DESCRIPTION['en-us'] = '''PDFApps is a fast, offline, free PDF editor with everything you need in one app,  no subscriptions, no accounts, no cloud uploads.
+DESCRIPTION['en-us'] = '''PDFApps is a fast, offline, free PDF editor with everything you need in one app: no subscriptions, no accounts, no cloud uploads.
 
 \U0001F6E0️  15 BUILT-IN TOOLS
 • Split, merge, rotate, extract, reorder pages
-• Compress (powered by Ghostscript)
-• OCR (Tesseract, 5 language packs)
+• Compress, with three levels to choose from
+• OCR (needs Tesseract, installed separately)
 • Convert to/from DOCX, PPTX, XLSX, HTML, EPUB, TXT, images
 • Watermark, page numbers, N-up printing
 • Encrypt with AES-256, decrypt
@@ -47,42 +47,42 @@ Construído para quem valoriza privacidade, desempenho e simplicidade. Código a
 
 ══ AS 15 FERRAMENTAS ══
 
-• Juntar PDFs — combine vários ficheiros num só, com pré-visualização e reordenação por arrastar.
-• Dividir PDF — extraia páginas específicas, intervalos, ou divida por marcador.
-• Comprimir PDF — reduza o tamanho dos ficheiros mantendo a qualidade (Ghostscript integrado).
-• Converter — PDF para Word, Excel, PowerPoint, HTML, TXT, JPG, PNG, e vice-versa.
-• OCR (reconhecimento de texto) — torne PDFs digitalizados pesquisáveis em mais de 100 idiomas.
-• Reordenar páginas — mude a ordem das páginas com drag-and-drop.
-• Rodar páginas — corrija orientação de páginas individuais ou de todo o documento.
-• Marca de água — adicione texto ou imagem em todas as páginas, com controlo de transparência e ângulo.
-• Numeração de páginas — insira números com formato e posição personalizáveis.
-• N-up (várias páginas por folha) — coloque 2, 4, 6 ou mais páginas numa só folha A4.
-• Encriptar — proteja PDFs com palavra-passe (AES-256).
-• Desencriptar — remova palavras-passe de PDFs que possui.
-• Eliminar páginas — apague páginas individuais ou intervalos.
-• Extrair imagens — extraia todas as imagens embutidas num PDF.
-• Importar — converta JPG, PNG, DOCX, XLSX, PPTX, TXT, HTML e EPUB para PDF.
+• Juntar PDFs: combine vários ficheiros num só, com reordenação por arrastar.
+• Dividir PDF: divida um PDF em vários ficheiros, por intervalos de páginas.
+• Comprimir PDF: reduza o tamanho dos ficheiros, com três níveis à escolha.
+• Converter: PDF para Word, Excel, PowerPoint, HTML, TXT, JPG, PNG, e vice-versa.
+• OCR (reconhecimento de texto): torne PDFs digitalizados pesquisáveis, nos idiomas que tiver instalados no Tesseract (instala-se à parte).
+• Reordenar páginas: arraste as páginas para mudar a ordem, ou elimine-as.
+• Rodar páginas: corrija a orientação de páginas individuais ou de todo o documento.
+• Marca de água: aplique um PDF (marca de água ou carimbo) às páginas, por baixo ou por cima do conteúdo.
+• Numeração de páginas: insira números com formato e posição personalizáveis.
+• N-up (várias páginas por folha): coloque 2, 4, 6 ou mais páginas numa só folha A4.
+• Encriptar e desencriptar: proteja PDFs com palavra-passe (AES-256) ou remova a proteção.
+• Extrair páginas: copie páginas específicas para um PDF novo.
+• Editor visual: censure conteúdo, adicione texto, imagens, assinaturas, realces, desenhos e notas, e preencha formulários.
+• Informações: veja os metadados, o número de páginas e o tamanho do ficheiro.
+• Importar: converta JPG, PNG, DOCX, XLSX, PPTX, TXT, HTML e EPUB para PDF.
 
 ══ PORQUE ESCOLHER PDFAPPS ══
 
 ✓ 100% Offline — os seus ficheiros nunca saem do computador.
 ✓ Sem subscrição — gratuito hoje, gratuito amanhã, sem upsells.
 ✓ Sem conta — não precisa de email, palavra-passe ou cartão de crédito.
-✓ Sem publicidade — interface limpa, sem distracções.
+✓ Sem publicidade — interface limpa, sem distrações.
 ✓ Código aberto — auditável no GitHub sob licença MIT.
 ✓ Rápido — arranca em segundos e processa PDFs grandes sem travar.
 ✓ 8 idiomas — Português, Inglês, Espanhol, Francês, Alemão, Italiano, Holandês e Chinês.
-✓ Modo claro e escuro — escolhe automaticamente conforme o tema do Windows.
+✓ Modo claro e escuro, com um clique.
 
 ══ PRIVACIDADE ══
 
-A PDFApps é o oposto das ferramentas online de PDF: nada do que abre é carregado para servidores, nada é registado, nada é partilhado. A única ligação à Internet é a verificação opcional de novas versões via GitHub Releases. Pode desligá-la nas definições.
+O PDFApps é o oposto das ferramentas online de PDF: nada do que abre é carregado para servidores nem partilhado. A versão da Microsoft Store não faz ligações à Internet: as atualizações chegam pela própria Store.
 
 ══ IDEAL PARA ══
 
 • Profissionais que lidam com documentos confidenciais (advogados, médicos, contabilistas).
 • Estudantes que precisam de juntar, dividir ou anotar materiais de estudo.
-• Empresas que querem evitar serviços cloud sem compliance GDPR.
+• Empresas que querem evitar serviços cloud que não cumprem o RGPD.
 • Qualquer pessoa cansada de subscrições caras para tarefas simples.
 
 Descarregue, instale e comece a editar PDFs em menos de um minuto. Sem registo, sem truques, sem limites.
@@ -92,12 +92,12 @@ DESCRIPTION['es-es'] = '''PDFApps es un editor de PDF rápido, offline y gratuit
 
 \U0001F6E0️  15 HERRAMIENTAS INTEGRADAS
 • Dividir, unir, rotar, extraer, reordenar páginas
-• Comprimir (con Ghostscript)
-• OCR (Tesseract, 5 paquetes de idiomas)
+• Comprimir, con tres niveles a elegir
+• OCR (necesita Tesseract, que se instala aparte)
 • Convertir desde/hacia DOCX, PPTX, XLSX, HTML, EPUB, TXT, imágenes
 • Marca de agua, números de página, impresión N-up
 • Cifrar con AES-256, descifrar
-• Editor visual: redactar, añadir texto, imágenes, firmas, resaltados, notas
+• Editor visual: censurar, añadir texto, imágenes, firmas, resaltados, notas
 • Visor de metadatos
 
 \U0001F3AF FLUJO DE TRABAJO
@@ -119,8 +119,8 @@ DESCRIPTION['fr-fr'] = '''PDFApps est un éditeur PDF rapide, hors ligne et grat
 
 \U0001F6E0️  15 OUTILS INTÉGRÉS
 • Diviser, fusionner, faire pivoter, extraire, réorganiser les pages
-• Compresser (avec Ghostscript)
-• OCR (Tesseract, 5 packs de langues)
+• Compresser, avec trois niveaux au choix
+• OCR (nécessite Tesseract, à installer séparément)
 • Convertir depuis/vers DOCX, PPTX, XLSX, HTML, EPUB, TXT, images
 • Filigrane, numérotation des pages, impression N-up
 • Chiffrer avec AES-256, déchiffrer
@@ -146,8 +146,8 @@ DESCRIPTION['de-de'] = '''PDFApps ist ein schneller, kostenloser Offline-PDF-Edi
 
 \U0001F6E0️  15 INTEGRIERTE WERKZEUGE
 • Seiten teilen, zusammenführen, drehen, extrahieren, neu anordnen
-• Komprimieren (mit Ghostscript)
-• OCR (Tesseract, 5 Sprachpakete)
+• Komprimieren mit drei Stufen zur Auswahl
+• OCR (benötigt Tesseract, separat zu installieren)
 • Konvertieren von/zu DOCX, PPTX, XLSX, HTML, EPUB, TXT, Bildern
 • Wasserzeichen, Seitenzahlen, N-up-Druck
 • Mit AES-256 verschlüsseln, entschlüsseln
@@ -173,8 +173,8 @@ DESCRIPTION['zh-cn'] = '''PDFApps 是一款快速、离线、免费的 PDF 编�
 
 \U0001F6E0️  15 种内置工具
 • 拆分、合并、旋转、提取、重排页面
-• 压缩（基于 Ghostscript）
-• OCR（Tesseract，5 个语言包）
+• 压缩（三个级别可选）
+• OCR（需要另行安装 Tesseract）
 • 与 DOCX、PPTX、XLSX、HTML、EPUB、TXT、图像互转
 • 水印、页码、多页合一打印
 • AES-256 加密、解密
@@ -200,8 +200,8 @@ DESCRIPTION['it-it'] = '''PDFApps è un editor PDF veloce, offline e gratuito co
 
 \U0001F6E0️  15 STRUMENTI INTEGRATI
 • Dividi, unisci, ruota, estrai, riordina pagine
-• Comprimi (con Ghostscript)
-• OCR (Tesseract, 5 pacchetti lingua)
+• Comprimi, con tre livelli a scelta
+• OCR (richiede Tesseract, da installare a parte)
 • Conversione da/verso DOCX, PPTX, XLSX, HTML, EPUB, TXT, immagini
 • Filigrana, numerazione pagine, stampa N-up
 • Cifra con AES-256, decifra
@@ -227,12 +227,12 @@ DESCRIPTION['nl-nl'] = '''PDFApps is een snelle, offline en gratis PDF-editor me
 
 \U0001F6E0️  15 INGEBOUWDE TOOLS
 • Splitsen, samenvoegen, roteren, extraheren, pagina\'s herordenen
-• Comprimeren (met Ghostscript)
-• OCR (Tesseract, 5 taalpakketten)
+• Comprimeren, met drie niveaus
+• OCR (vereist Tesseract, apart te installeren)
 • Conversie van/naar DOCX, PPTX, XLSX, HTML, EPUB, TXT, afbeeldingen
 • Watermerk, paginanummers, N-up afdrukken
 • Versleutelen met AES-256, ontsleutelen
-• Visuele editor: redigeren, tekst, afbeeldingen, handtekeningen, markeringen, notities toevoegen
+• Visuele editor: censureren, tekst, afbeeldingen, handtekeningen, markeringen, notities toevoegen
 • Metadata-viewer
 
 \U0001F3AF WORKFLOW
@@ -366,7 +366,7 @@ FEATURE1 = {
     'es-es': 'Editor de PDF todo en uno con 15 herramientas — dividir, unir, OCR, comprimir, marca de agua, editar, firmar y más. 100% offline, sin suscripción, sin cuenta, sin nube.',
     'fr-fr': 'Éditeur PDF tout-en-un avec 15 outils — diviser, fusionner, OCR, compresser, filigraner, éditer, signer et plus. 100% hors ligne, sans abonnement, sans compte, sans cloud.',
     'de-de': 'All-in-One-PDF-Editor mit 15 Werkzeugen — teilen, zusammenführen, OCR, komprimieren, Wasserzeichen, bearbeiten, signieren und mehr. 100% offline, ohne Abo, ohne Konto, ohne Cloud.',
-    'zh-cn': '集 15 种工具于一身的 PDF 编辑器——拆分、合并、OCR、压缩、加水印、编辑、签名等。10 0% 离线，无订阅、无账号、无云端。',
+    'zh-cn': '集 15 种工具于一身的 PDF 编辑器——拆分、合并、OCR、压缩、加水印、编辑、签名等。100% 离线，无订阅、无账号、无云端。',
     'it-it': 'Editor PDF tutto-in-uno con 15 strumenti — dividi, unisci, OCR, comprimi, filigrana, modifica, firma e altro. 100% offline, senza abbonamento, senza account, senza cloud.',
     'nl-nl': 'All-in-one PDF-editor met 15 tools — splitsen, samenvoegen, OCR, comprimeren, watermerk, bewerken, ondertekenen en meer. 100% offline, geen abonnement, geen account, geen cloud.',
 }
@@ -375,7 +375,7 @@ FEATURE1 = {
 # SEARCH TERMS (1-6, max 30 chars each)
 # ============================================================
 SEARCH_TERMS = {
-    'en-us': ['PDF editor offline', 'Offline PDF tools', 'Compress PDF ghostscript', 'OCR PDF multi-language', 'PDF watermark tool', 'Free pdf apps'],
+    'en-us': ['PDF editor offline', 'Offline PDF tools', 'Compress PDF offline', 'OCR PDF multi-language', 'PDF watermark tool', 'Free pdf apps'],
     'pt-pt': ['PDF editor offline', 'offline PDF tools', 'PDF splitter software', 'paginate PDF documents', '', ''],
     'es-es': ['editor de pdf offline', 'herramientas pdf offline', 'unir pdf', 'comprimir pdf', 'ocr pdf', 'pdf gratis'],
     'fr-fr': ['editeur pdf hors ligne', 'outils pdf hors ligne', 'fusionner pdf', 'compresser pdf', 'ocr pdf', 'pdf gratuit'],
