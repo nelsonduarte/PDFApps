@@ -81,7 +81,7 @@ def main():
     # Subtitle
     draw.text(
         (80, 430),
-        "13 tools  ·  Offline  ·  Free forever  ·  Open source",
+        "15 tools  ·  Offline  ·  Free forever  ·  Open source",
         fill=MUTED,
         font=sub_font,
     )

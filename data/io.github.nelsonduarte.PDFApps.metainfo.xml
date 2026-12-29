@@ -21,10 +21,10 @@
       <li>N-up layout: 2, 4, 6, 9, or 16 pages per sheet</li>
       <li>Encrypt and decrypt with passwords</li>
       <li>Add watermarks and stamps</li>
-      <li>OCR for scanned documents (5 languages)</li>
-      <li>Convert to PNG, JPG, DOCX, or TXT</li>
+      <li>OCR for scanned documents, in any language installed for Tesseract</li>
+      <li>Convert to PNG, JPG, DOCX, TXT, PPTX, XLSX, HTML, or EPUB</li>
       <li>Visual editor: redact, text, images, signatures, highlights, notes</li>
-      <li>Import TXT, images, or Markdown to PDF</li>
+      <li>Import TXT, images, Markdown, DOCX, PPTX, XLSX, HTML, or EPUB to PDF</li>
       <li>View document metadata</li>
     </ul>
     <p>Features include continuous scroll viewer, presentation mode (F5), fullscreen
@@ -35,24 +35,12 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://nelsonduarte.github.io/PDFApps/viewer.png</image>
-      <caption>PDF Viewer with continuous scroll</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://nelsonduarte.github.io/PDFApps/viewer-light.png</image>
-      <caption>Light theme</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://nelsonduarte.github.io/PDFApps/edit.png</image>
-      <caption>Visual PDF editor</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://nelsonduarte.github.io/PDFApps/convert.png</image>
-      <caption>Convert PDF to images, Word, or text</caption>
+      <image>https://pdf-apps.com/viewer.png</image>
+      <caption>Main window with the tool sidebar</caption>
     </screenshot>
   </screenshots>
 
-  <url type="homepage">https://nelsonduarte.github.io/PDFApps/</url>
+  <url type="homepage">https://pdf-apps.com</url>
   <url type="bugtracker">https://github.com/nelsonduarte/PDFApps/issues</url>
   <url type="vcs-browser">https://github.com/nelsonduarte/PDFApps</url>
   <url type="donation">https://github.com/sponsors/nelsonduarte</url>

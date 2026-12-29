@@ -47,17 +47,17 @@ Most PDF tools are either paid, browser-based, or require uploading your files t
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Split**         | Split the PDF into multiple files by user-defined page ranges                                                                                        |
 | **Merge**         | Combine multiple PDFs (drag and drop) into a single output, with free ordering                                                                       |
-| **Rotate**        | Rotate individual pages or the entire document at any angle                                                                                          |
+| **Rotate**        | Rotate individual pages or the entire document by 90°, 180° or 270°                                                                                  |
 | **Extract pages** | Export a subset of pages to a new PDF                                                                                                                |
-| **Reorder**       | Drag-and-drop interface to reorder or remove pages with preview                                                                                      |
+| **Reorder**       | Drag-and-drop list to reorder or remove pages                                                                                                        |
 | **Compress**      | Reduce file size with three compression levels (extreme / recommended / low)                                                                         |
 | **Encrypt**       | Protect the PDF with a password or remove existing protection                                                                                        |
-| **Watermark**     | Overlay a watermark/stamp PDF on pages with opacity and position control                                                                             |
+| **Watermark**     | Overlay a watermark/stamp PDF on pages, above or below the content                                                                                   |
 | **OCR**           | Recognise text in scanned PDFs with Tesseract, in any language installed for it (the Snap includes a few common ones)                                |
 | **Convert**       | Export PDF to DOCX, PPTX, XLSX, HTML, EPUB, TXT, PNG or JPG (with DPI control)                                                                       |
-| **Page numbers**  | Add page numbering (header/footer) with format, position and font control                                                                            |
+| **Page numbers**  | Add page numbering (header/footer) with format, position and font size control                                                                       |
 | **N-Up**          | Arrange multiple pages per sheet (2, 4, 6, 9, 16-up) with custom layout                                                                              |
-| **Edit**          | Inline visual editor: redact, insert text, image, signature, highlight, notes, forms and edit existing text                                          |
+| **Edit**          | Inline visual editor: redact, add or edit text, image, signature, highlight, draw, notes and forms                                                   |
 | **Import**        | Convert DOCX, PPTX, XLSX, HTML, EPUB, TXT, Markdown or images (PNG/JPG/BMP) to PDF — batch support                                                   |
 | **Info**          | Show metadata, page count, size and document properties                                                                                              |
 
@@ -85,7 +85,7 @@ Most PDF tools are either paid, browser-based, or require uploading your files t
 - **Signature** — draw, type (cursive fonts), or import an image signature; save for reuse; drag to place on PDF
 - **Undo/Redo** — Ctrl+Z / Ctrl+Y with full action history
 - **Color picker** — choose any color for text, highlights, redactions and drawings
-- Redact, insert text, images, highlights, notes, forms and edit existing text
+- Redact, insert text, images, highlights, drawings, notes, forms and edit existing text
 
 ### Other highlights
 
@@ -93,9 +93,9 @@ Most PDF tools are either paid, browser-based, or require uploading your files t
 - **Auto-update** — direct installs check for new versions on startup and download/install them in-app with a progress bar; Microsoft Store, Snap and AUR packages skip the check entirely and are updated by the platform
 - **Multi-language** — auto-detects system language (EN, PT, ES, FR, DE, ZH, IT, NL), with selector in toolbar; auto-restarts on change
 - **Localized installer** — installer and uninstaller detect the OS language and display in the user's language
-- **Recent files** — quick access to the last 10 opened PDFs via history icon
+- **Recent files** — up to 5 recently opened PDFs, listed when no document is open
 - **Help guide** — ? button opens the online user guide
-- **Accessibility** — screen reader support (accessible names on all buttons), visible focus indicators, keyboard-navigable UI
+- **Accessibility** — accessible names on the top bar and viewer buttons, visible focus outline on buttons and fields, keyboard shortcuts
 - Modern dark/light theme with toggle sidebar
 - Full drag and drop support across all file fields
 - Cross-platform: Windows, macOS and Linux
@@ -113,7 +113,7 @@ Most PDF tools are either paid, browser-based, or require uploading your files t
 | **macOS** 13+ (Apple Silicon) | Download `PDFApps-macOS.dmg` from [Releases](https://github.com/nelsonduarte/PDFApps/releases/latest), mount, and drag PDFApps.app to Applications; Tesseract via `brew install tesseract tesseract-lang` |
 | **Ubuntu / Debian / Snap** | `sudo snap install pdfapps`                                                                                                                                                                                |
 | **Arch / Manjaro**         | `yay -S pdfapps` (source) or `yay -S pdfapps-bin` (binary)                                                                                                                                                 |
-| **Any Linux**              | Download `PDFApps-Linux-x86_64.tar.gz` from [Releases](https://github.com/nelsonduarte/PDFApps/releases/latest), extract it with `tar -xzf` and run `./PDFApps`                                                   |
+| **Other Linux** (glibc 2.35 or later) | Download `PDFApps-Linux-x86_64.tar.gz` from [Releases](https://github.com/nelsonduarte/PDFApps/releases/latest), extract it with `tar -xzf` and run `./PDFApps`                                 |
 
 ### Run from source
 
@@ -274,7 +274,7 @@ PDFApps/
 
 ## Contributing
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for the full developer guide — architecture, modules, functions, and how to add new tools.
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for the developer guide: architecture, main modules, and how to add new tools.
 
 ---
 

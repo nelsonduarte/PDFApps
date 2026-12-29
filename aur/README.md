@@ -66,7 +66,7 @@ Run this whenever the PKGBUILD changes.
 
 ## Updates
 
-For each new PDFApps release:
+The `aur` job in `.github/workflows/publish.yml` does this for each new release. To do it by hand:
 
 1. Bump `pkgver` and reset `pkgrel=1`
 2. Update `sha256sums` (use `updpkgsums` to compute automatically)
@@ -76,6 +76,6 @@ For each new PDFApps release:
 ## Notes
 
 - **`pdfapps` (source)**: depends on `pyside6` from `extra` repo. If a Python dep is missing from official Arch repos, it must be added as a separate AUR dep.
-- **`pdfapps-bin`**: bundles everything via PyInstaller, so there are minimal system dependencies. Best for users who don't want to install ~10 Python packages.
+- **`pdfapps-bin`**: bundles Python and the Python packages via PyInstaller; system libraries such as libGL and libxcb come from its `depends`. Best for users who don't want to install ~10 Python packages.
 - **Architecture**: `pdfapps` is `any` (pure Python), `pdfapps-bin` is `x86_64` only (PyInstaller binary).
-- **Auto-updater**: NOT disabled — pacman/yay handle updates the standard way.
+- **Auto-updater**: skipped. The app sees that it runs from a system folder and leaves updates to pacman/yay.

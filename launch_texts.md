@@ -23,7 +23,7 @@ So I started building PDFApps. It's a desktop app that runs completely offline. 
 
 Right now it has 15 tools (split, merge, rotate, compress, encrypt, OCR, and more), a visual editor where you can add text, images, signatures and highlights directly on the PDF, and an integrated viewer with tabs, search, bookmarks, night mode and presentation mode.
 
-It works on Windows, macOS and Linux. I ship installers for all three, plus the Microsoft Store, Snap and AUR.
+It works on Windows (Microsoft Store), macOS (disk image) and Linux (Snap, AUR or tar.gz).
 
 A few things I'm happy with:
 
@@ -38,7 +38,7 @@ I'd love to hear what you think, and if there are tools or features you'd want t
 
 GitHub: https://github.com/nelsonduarte/PDFApps
 Website: https://pdf-apps.com
-Download: https://github.com/nelsonduarte/PDFApps/releases/latest
+Download: https://pdf-apps.com/download
 
 ---
 
@@ -52,7 +52,7 @@ I built PDFApps because I didn't want to upload my documents to online PDF tools
 
 It's a desktop app with 15 tools (split, merge, compress, encrypt, OCR, convert, etc.), a visual editor (text, images, signatures, redactions, highlights) and a full PDF viewer with tabs, search and bookmarks.
 
-Everything runs locally. No internet, no accounts, no telemetry.
+Everything runs locally. No accounts, no telemetry. The only requests the app makes are to GitHub, to check for and download updates, and only when it was not installed from a store or a package manager.
 
 A few technical details for those interested:
 
@@ -62,7 +62,7 @@ A few technical details for those interested:
 - Pipeline mode: chain multiple tools before saving (works via temp files)
 - PyInstaller for packaging, CI/CD builds for all platforms on every tag
 
-MIT licensed. Installers for Windows, macOS, Linux (also on the Microsoft Store, Snap and AUR).
+MIT licensed. Available for Windows (Microsoft Store), macOS (disk image) and Linux (Snap Store, AUR or tar.gz).
 
 https://github.com/nelsonduarte/PDFApps
 
@@ -99,9 +99,9 @@ Some things that were fun to figure out:
 - Lazy page rendering: the viewer and editor only render pages that are visible on screen, in background threads via QThreadPool. Big PDFs open in ~60ms.
 - Pipeline mode: when you apply a tool (say, rotate), the result goes to a temp file and reloads in the viewer. You can then apply another tool on top. Ctrl+S saves the final result. No intermediate files cluttering your desktop.
 - Continuous scroll canvas: all pages are laid out vertically like a web page, with text selection across pages.
-- 3-pass compression: tries Ghostscript, PyMuPDF and pikepdf in sequence, keeps the smallest result.
+- Compression with three levels: PyMuPDF downsamples and recompresses the images.
 
-15 tools total, visual editor with 10 modes (redact, text, image, highlight, signature, freehand drawing, etc.), 8 languages, dark/light theme.
+15 tools total, visual editor with 9 modes (redact, text, image, highlight, signature, freehand drawing, etc.), 8 languages, dark/light theme.
 
 MIT licensed, builds for Windows/macOS/Linux via GitHub Actions.
 

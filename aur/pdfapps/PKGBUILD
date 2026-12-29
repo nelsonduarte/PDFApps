@@ -2,9 +2,9 @@
 pkgname=pdfapps
 pkgver=1.15.3
 pkgrel=1
-pkgdesc="Fast, offline, subscription-free PDF editor with 13 built-in tools"
+pkgdesc="Fast, offline, subscription-free PDF editor with 15 built-in tools"
 arch=('any')
-url="https://nelsonduarte.github.io/PDFApps/"
+url="https://pdf-apps.com"
 license=('MIT')
 depends=(
     'python>=3.10'
