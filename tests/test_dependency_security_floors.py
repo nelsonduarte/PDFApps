@@ -31,7 +31,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from _requirements_parsing import TARGET_ENVIRONMENTS, applicable, target_environment
+from _requirements_parsing import SWEEP_ENVIRONMENTS, TARGET_ENVIRONMENTS, applicable
 from _requirements_parsing import lowest_admitted as _lowest_admitted
 from _requirements_parsing import parse_line as _parse_line
 from _requirements_parsing import parse_requirement_lines, parse_requirements_text
@@ -107,19 +107,6 @@ RESIDUAL_FLOORS = {
     "soupsieve": (SpecifierSet("<3.11.5"), SpecifierSet(">=3.11.5"), "2.10",
                   ("2.8.4", "2.9", "2.9.1", "2.9.2")),
 }
-
-# Every Python a source install could plausibly use, on every desktop
-# platform, plus the build targets. A marker split is judged on all of
-# them, not only on the targets, so a gap or overlap cannot hide in a
-# version no build happens to use today.
-# The micro releases: either side of soupsieve's 3.11.5 boundary, and
-# what core22 (3.10.12) and Ubuntu 24.04 (3.12.3) ship.
-SWEEP_ENVIRONMENTS = [
-    target_environment(python, platform)
-    for python in [f"3.{minor}" for minor in range(8, 21)]
-    + ["3.10.12", "3.11.4", "3.11.5", "3.12.3"]
-    for platform in ("win32", "darwin", "linux")
-] + list(TARGET_ENVIRONMENTS.values())
 
 
 def _requirements(text: str | None = None) -> dict[str, Requirement]:

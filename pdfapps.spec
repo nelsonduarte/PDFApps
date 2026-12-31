@@ -58,10 +58,25 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # PyMuPDF 2.x installs these and the app uses none of them, but
+    # openpyxl and pytesseract import numpy when they find it, which is
+    # enough for PyInstaller to bundle it. tests/test_frozen_excludes.py
+    # fails if app/ starts to import one.
+    excludes=['numpy', 'onnxruntime', 'networkx'],
     noarchive=False,
     optimize=0,
 )
+
+# PyInstaller's hook bundles all the data files of PyMuPDF 2.x. Those in
+# this folder, 42 MB of the executable, are models that only
+# Page.find_tables() and Page.get_layout() read, and the app calls neither:
+# tests/test_frozen_excludes.py fails if it starts to.
+_unused_data = 'pymupdf/layout'
+a.datas = [
+    entry for entry in a.datas
+    if not entry[0].replace('\\', '/').startswith(_unused_data + '/')
+]
+
 pyz = PYZ(a.pure)
 
 exe = EXE(

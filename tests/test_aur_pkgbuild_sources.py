@@ -15,6 +15,9 @@ So the invariants are: every remote source is pinned to the release tag (or a
 commit), never a branch; every source is saved under a name that carries the
 version; ``.SRCINFO`` says the same as the PKGBUILD; ``package()`` installs
 exactly the files it declared; and the release bump keeps all of that true.
+
+``pdfapps`` also asks for the minimum pypdf and PyMuPDF of requirements.txt,
+which makepkg never reads.
 """
 from __future__ import annotations
 
@@ -25,6 +28,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _requirements_parsing import floor_of, parse_requirements_text, target_environment
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -265,6 +269,67 @@ def test_drift_check_catches_a_depend_on_one_side_only(package: str, side: str) 
     else:
         srcinfo = srcinfo.replace("\tdepends = ", f"\tdepends = {extra}\n\tdepends = ", 1)
     assert set(_srcinfo_drift(pkgbuild, srcinfo)) == {"depends"}
+
+
+# Arch package -> name in requirements.txt. Before raising one of these
+# floors, check that Arch already has that version: until it does, the
+# package cannot be installed.
+_FLOORED_DEPENDS = {"python-pypdf": "pypdf", "python-pymupdf": "pymupdf"}
+
+# Stands for Arch's Python, which is 3.11 or later: the lines of
+# requirements.txt for Python 3.10 are there for the snap.
+_ARCH = target_environment("3.14", "linux")
+
+
+def _floor_drift(
+    pkgbuild_text: str, requirements_text: str
+) -> dict[str, tuple[list[str], list[str]]]:
+    """The ``depends`` entries that are not exactly requirements.txt's floor.
+
+    Compared as text because pacman ranks 2.3 below 2.3.0, which PEP 440
+    holds equal. A ceiling is drift too: on a rolling release it would stop
+    the user from upgrading the system.
+    """
+    depends = _pkgbuild_array(pkgbuild_text, "depends")
+    requirements = parse_requirements_text(requirements_text, _ARCH)
+    drift = {}
+    for package, name in _FLOORED_DEPENDS.items():
+        ours = [d for d in depends if re.split("[<>=]", d, maxsplit=1)[0] == package]
+        wanted = [f"{package}>={floor_of(requirements[name].specifier)}"]
+        if ours != wanted:
+            drift[package] = (ours, wanted)
+    return drift
+
+
+@pytest.mark.parametrize(
+    ("entries", "ok"),
+    [
+        ("'python-pymupdf>=4.1'", True),
+        ("'python-pymupdf>=4.0'", False),
+        ("'python-pymupdf>=4.2'", False),
+        ("'python-pymupdf>=3.9'", False),  # the floor on Python 3.10
+        ("'python-pymupdf>=4.1.0'", False),
+        ("'python-pymupdf'", False),
+        ("'python-pymupdf>=4.1' 'python-pymupdf<5'", False),
+        ("", False),
+    ],
+)
+def test_floor_check_wants_exactly_the_floor_for_arch(entries: str, ok: bool) -> None:
+    pkgbuild = f"depends=('python-pypdf>=2.0' {entries})\n"
+    requirements = (
+        "pypdf>=2.0\n"
+        'pymupdf>=4.1,<5; python_version >= "3.11"\n'
+        'pymupdf>=3.9,<4; python_version < "3.11"\n'
+    )
+    drift = _floor_drift(pkgbuild, requirements)
+    assert set(drift) == (set() if ok else {"python-pymupdf"}), drift
+
+
+def test_source_package_asks_for_the_floors_of_requirements() -> None:
+    """test_srcinfo_values_match_pkgbuild holds the .SRCINFO to the same."""
+    requirements = (REPO_ROOT / "requirements.txt").read_text(encoding="utf-8")
+    drift = _floor_drift(_read("pdfapps", "PKGBUILD"), requirements)
+    assert not drift, f"pdfapps depends vs requirements.txt (PKGBUILD, wanted): {drift}"
 
 
 _BIN_NEEDED = frozenset({

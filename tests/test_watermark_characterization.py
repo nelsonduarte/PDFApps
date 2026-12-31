@@ -204,6 +204,29 @@ def _make_rich_source(path: Path) -> str:
     return str(path)
 
 
+def _make_field_source(path: Path, apart: bool) -> str:
+    """An A4 page with the text field "nome", in one object with its
+    widget annotation, or ``apart``: the field, and the annotation as its
+    only kid."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=A4[0], height=A4[1])
+    field = "/FT /Tx /T (nome) /V (abc) /DA (/Helv 12 Tf 0 g)"
+    look = "/Type /Annot /Subtype /Widget /Rect [50 112 250 142] /F 4"
+    root = widget = doc.get_new_xref()
+    if apart:
+        doc.update_object(root, "<<>>")
+        widget = doc.get_new_xref()
+        doc.update_object(root, f"<<{field} /Kids [{widget} 0 R]>>")
+        doc.update_object(widget, f"<<{look} /Parent {root} 0 R>>")
+    else:
+        doc.update_object(root, f"<<{look} {field}>>")
+    doc.xref_set_key(page.xref, "Annots", f"[{widget} 0 R]")
+    doc.xref_set_key(doc.pdf_catalog(), "AcroForm", f"<</Fields [{root} 0 R]>>")
+    doc.save(str(path))
+    doc.close()
+    return str(path)
+
+
 # -- render probe ------------------------------------------------------------
 
 
@@ -972,21 +995,34 @@ def test_title_of_the_source_is_kept(tmp_path, run_tool):
 
 @_known_defect("I4: the output keeps the source's AcroForm, so its "
                "widgets stay real form fields")
+@pytest.mark.parametrize("apart, name_left", [(False, "nome"), (True, "")],
+                         ids=["one-object", "field-and-widget-apart"])
 def test_form_widget_survives_on_the_page_without_its_acroform(
-        tmp_path, run_tool):
+        tmp_path, run_tool, apart, name_left):
     # Characterises a known defect: the page's /Annots are copied with
     # the page, so the widget annotation is still there, but the
-    # catalogue's /AcroForm is gone: an orphaned field.
-    src = _make_rich_source(tmp_path / "src.pdf")
+    # catalogue's /AcroForm is gone: an orphaned field. A field may keep
+    # its name, type and value in the annotation or in its /Parent (ISO
+    # 32000-1, 12.7.3.1), and the /Parent is not copied: that field
+    # loses them too. Which of the two add_widget writes depends on the
+    # PyMuPDF version (1.28.2 the first, 2.3 the second), so both are
+    # written by hand.
+    src = _make_field_source(tmp_path / "src.pdf", apart)
     wm = _make_watermark(tmp_path / "wm.pdf")
     out = str(tmp_path / "out.pdf")
+    s = pymupdf.open(src)
+    try:
+        assert [w.field_name for w in s[0].widgets()] == ["nome"]
+        assert _acroform(s)
+    finally:
+        s.close()
 
     rec = run_tool(src, wm, out=out)
 
     _assert_clean_run(rec)
     o = pymupdf.open(out)
     try:
-        assert [w.field_name for w in o[0].widgets()] == ["nome"]
+        assert [w.field_name for w in o[0].widgets()] == [name_left]
         assert not _acroform(o)
     finally:
         o.close()

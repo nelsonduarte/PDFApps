@@ -17,7 +17,7 @@ import pymupdf
 import pytest
 from _redaction_fixtures import (
     GEOMETRIES,
-    QUOTE_UNSURE,
+    REFUSED,
     changed_outside,
     count_dark,
     geometry_doc,
@@ -26,6 +26,7 @@ from _redaction_fixtures import (
     grow,
     inherited_rotate_doc,
     pixels,
+    searchable_bytes,
     stream_doc,
 )
 from pypdf import PdfReader
@@ -63,12 +64,6 @@ def _texts(data):
     return mu, [page.extract_text() for page in reader.pages]
 
 
-def _streams(data):
-    with pymupdf.open("pdf", data) as doc:
-        return [doc.xref_stream(x) or b"" for x in range(1, doc.xref_length())
-                if doc.xref_is_stream(x)]
-
-
 # ── the visible rectangle, in the 16 geometries ──────────────────────────
 
 @pytest.mark.parametrize("geometry", GEOMETRIES, ids=geometry_id)
@@ -100,7 +95,7 @@ def test_redact_takes_the_word_under_the_visible_rectangle(geometry):
     mu, py = _texts(data)
     assert "SECRET" not in mu[0] and "Other" in mu[0]
     assert "SECRET" not in py[0] and "Other" in py[0]
-    assert not any(b"SECRET" in s for s in _streams(data))
+    assert b"SECRET" not in searchable_bytes(data)
     with pymupdf.open("pdf", data) as out:
         assert out[0].rotation == rotation
 
@@ -201,8 +196,8 @@ def test_a_text_edit_where_the_unit_is_not_1_has_the_editors_text():
 
 # ── refusals ─────────────────────────────────────────────────────────────
 
-def test_a_redaction_that_moves_other_text_is_refused_and_pending_kept():
-    doc = stream_doc(QUOTE_UNSURE)
+def test_a_redaction_the_checks_refuse_raises_and_pending_is_kept():
+    doc = stream_doc(REFUSED)
     page = doc[0]
     box = _visible_rect(page, "SECRET")
     pending = [{"type": "note", "page": 0, "point": pymupdf.Point(300, 300),

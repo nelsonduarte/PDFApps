@@ -5,7 +5,6 @@ import pymupdf
 import pytest
 from _redaction_fixtures import (
     HEAD,
-    QUOTE_AFFECTED,
     actualtext_inline_doc,
     actualtext_properties_doc,
     actualtext_utf16_doc,
@@ -216,13 +215,22 @@ def _doc_page(doc):
 
 # ── each check deciding on a real page ───────────────────────────────────
 
-def test_v2_alone_sees_the_target_pushed_off_the_page():
-    # #5152 moves SECRET above the page: nothing changes in the render or in
-    # place, only an infinite clip sees it appear (with the rewrite of the
-    # quote operators off, which would have removed the cause)
-    page = stream_doc(QUOTE_AFFECTED["quote_up_off_page"])[0]
+def test_v2_alone_sees_the_target_pushed_off_the_page(monkeypatch):
+    # What #5152 did to SECRET on 1.28.2: nothing changes in the render or
+    # in place, only an infinite clip sees it appear above the page. The
+    # library is replaced, so the check is tested on any version.
+    page = stream_doc(HEAD + b"72 700 Td (SECRET) Tj ET")[0]
+    xref = page.get_contents()[0]
+
+    def push_off_the_page(**_options):
+        page.delete_annot(next(page.annots()))
+        page.parent.update_stream(xref, HEAD + b"72 900 Td (SECRET) Tj ET")
+        return True
+
+    target = _target(page)
+    monkeypatch.setattr(page, "apply_redactions", push_off_the_page)
     with pytest.raises(RedactionVerificationError) as info:
-        redact_areas(page, [_target(page)], normalize=False)
+        redact_areas(page, [target])
     assert info.value.checks == ("V2",)
 
 

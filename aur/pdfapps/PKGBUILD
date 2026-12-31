@@ -9,8 +9,8 @@ license=('MIT')
 depends=(
     'python>=3.10'
     'pyside6'
-    'python-pypdf'
-    'python-pymupdf'
+    'python-pypdf>=7.4.2'
+    'python-pymupdf>=2.3'
     'python-pillow'
     'python-pytesseract'
     'python-docx'

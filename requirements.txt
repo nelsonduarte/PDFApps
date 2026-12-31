@@ -61,27 +61,25 @@ qtawesome>=1.4.2
 # builds on Python 3.10.
 pillow>=13.0.0; python_version >= "3.11"
 pillow>=12.3.0; python_version < "3.11"
-# PyMuPDF 1.28.0 can segfault in Document.subset_fonts()
-# (pymupdf/PyMuPDF#5049, a use-after-free in the MuPDF font subsetter,
-# fixed in 1.28.2). 1.28.2 does not end the crashes: on Windows it still
-# crashes on other PDFs (0xC0000005, 30 runs out of 30 on one public file).
-# Compress now runs the call in a child process (app/_font_subset.py). A
-# text edit that re-embeds the original font (app/editor/apply_edits.py)
-# still calls it in the app's process, where its try/except cannot catch a
-# segfault: the app just dies.
-# tests/test_pymupdf_floor.py fails if the floor drops below 1.28.2.
-# Do not lower it.
-# Ceiling for the same reason as PySide6 above: PyMuPDF 2.0 (2026-10-19,
-# Python >=3.11) is a new major that also pulls onnxruntime, numpy,
-# networkx and (through onnxruntime) protobuf, and since it became what
-# ">=1.28.2" resolves to on Python 3.11+, pull requests fail in pytest
-# (tests/test_watermark_characterization.py::
-# test_form_widget_survives_on_the_page_without_its_acroform; tests.yml
-# run 39544717071). No build has been tested with it. Remove the
-# ceiling, together with tests/test_pymupdf_ceiling.py, once the suite
-# and the frozen builds pass with 2.x. Until then, close by hand any
-# Dependabot PR that widens it.
-pymupdf>=1.28.2,<2
+# PyMuPDF 2.x requires Python >=3.11, and one build still installs this
+# file on Python 3.10, the snap (core22): two lines split by marker, like
+# pillow's, exactly one of which applies wherever this file is installed.
+# 2.3 is the release the suite and the Windows executable were checked
+# with. It is also the first to fix pymupdf/PyMuPDF#5164, but in part: a
+# gray or CMYK image with an ICC profile, once re-encoded by
+# Document.rewrite_images(), can still hold an RGB JPEG under its old
+# colour space. So this floor alone does not keep the colours right. 2.x
+# also installs packages that app/ does not import, numpy and
+# onnxruntime among them: see excludes in pdfapps.spec. Python 3.10
+# stays on 1.28, from 1.28.2 on, which fixes one crash of 1.28.0 in
+# Document.subset_fonts() (pymupdf/PyMuPDF#5049). The ceilings are 3,
+# the next major, which the suite has not run with, and 2, which Python
+# 3.10 cannot install.
+# tests/test_pymupdf_floor.py and tests/test_pymupdf_ceiling.py guard both
+# lines and their markers. Drop the 3.10 line once the snap no longer
+# builds on Python 3.10.
+pymupdf>=2.3,<3; python_version >= "3.11"
+pymupdf>=1.28.2,<2; python_version < "3.11"
 pytesseract>=0.3.13
 python-docx>=1.2.0
 python-pptx>=1.0.2
@@ -143,11 +141,11 @@ idna>=3.20
 # takes Python constraints from the python_version markers of this file
 # (python_full_version markers do not count) and runs the lowest Python
 # it ships that meets them all. Pillow's two markers contradict each
-# other, so none does and it runs the newest it ships (3.15.2 on
-# 2026-11-13); without pillow's 3.10 line it would run 3.11.18, still
-# above 3.11.5. It drops every line whose marker is false there, so it
-# only proposes raising the 3.11.5 line. Those PRs go red in one
-# assertion, tests/test_requirements_floors_script.py, which pins the
+# other, as pymupdf's do, so none does and it runs the newest it ships
+# (3.15.2 on 2026-11-13); without those two 3.10 lines it would run
+# 3.11.18, still above 3.11.5. It drops every line whose marker is false
+# there, so it only proposes raising the 3.11.5 line. Those PRs go red in
+# one assertion, tests/test_requirements_floors_script.py, which pins the
 # exact floor; update it in the same PR. Only a file or a marker that
 # sent Dependabot to a Python below 3.11.5 would show it the 3.10 line.
 # #249, which asked for >=4.0.1 and would have broken the snap, came

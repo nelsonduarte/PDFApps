@@ -11,7 +11,7 @@
 
 import pymupdf
 import pytest
-from _redaction_fixtures import PLAIN, form_doc, stream_doc
+from _redaction_fixtures import PLAIN, form_doc, searchable_bytes, stream_doc
 
 from app import redaction
 from app.page_geometry import PdfSafetyError
@@ -28,12 +28,6 @@ def _target(page, word="SECRET"):
     hits = page.search_for(word)
     assert hits, word
     return tuple(hits[0])
-
-
-def _streams_with(data, needle):
-    with pymupdf.open("pdf", data) as doc:
-        return [x for x in range(1, doc.xref_length())
-                if doc.xref_is_stream(x) and needle in (doc.xref_stream(x) or b"")]
 
 
 # ── one type of refusal, with the cause kept and its text left out ───────
@@ -130,12 +124,12 @@ def test_a_form_only_the_structure_tree_holds_is_emptied():
     doc = form_doc(PLAIN)
     page = doc[0]
     _hold_in_structure_tree(doc, _page_form(doc, page), page)
-    assert _streams_with(doc.tobytes(garbage=4), b"SECRET")
+    assert b"SECRET" in searchable_bytes(doc.tobytes(garbage=4))
 
     redact_areas(page, [_target(page)], fill=(0, 0, 0))
 
     data = doc.tobytes(garbage=4)
-    assert _streams_with(data, b"SECRET") == []
+    assert b"SECRET" not in searchable_bytes(data)
     with pymupdf.open("pdf", data) as out:
         assert out[0].get_text().split() == ["Other"]
 

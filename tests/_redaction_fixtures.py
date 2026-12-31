@@ -7,20 +7,34 @@ move the target, or other text, instead of only removing the target.
 "SECRET" with ``fill=False``, ``apply_redactions(images=2, graphics=1,
 text=0)``) leaves text displaced or still in the file; ``QUOTE_CLEAN``
 those where it does not. Measured on 1.28.2, Windows, 2026-12-05.
+PyMuPDF 2.x fixed #5152 and #5180, so the pages of both redact cleanly
+there: ``QUOTES_MOVE`` says which of the two the installed one is.
 
 ``app.quote_rewrite`` rewrites the quote operators before the redaction,
-so the ``QUOTE_AFFECTED`` pages now pass through ``redact_areas``; the
-checks alone refuse them with ``normalize=False``. ``QUOTE_UNSURE`` is a
-page the rewrite leaves alone (an inline image is a doubt of its
-tokenizer), so #5152 still strikes there and the checks refuse it with the
-rewrite on: the source of a refusal for the tests of what a refusal does.
+so the ``QUOTE_AFFECTED`` pages now pass through ``redact_areas`` on
+either; the checks alone refuse them on 1.28.2 with ``normalize=False``.
+
+``QUOTE_UNSURE`` is a page the rewrite leaves alone (an inline image is a
+doubt of its tokenizer) and the library then redacts wrongly on both, for
+different reasons (#5152 on 1.28.2, #5201 on 2.x). ``REFUSED`` is refused
+by one of the app's own checks, whatever the library does: the source of a
+refusal for the tests of what a refusal does.
 """
 
+import io
+import logging
 import math
+from contextlib import contextmanager
 
 import pymupdf
+from pypdf import PdfReader
+from pypdf.generic import ContentStream, StreamObject
 
 HEAD = b"BT /helv 12 Tf "
+
+# True on PyMuPDF 1.28.2, which Python 3.10 keeps (requirements.txt): the
+# redaction moves the text of #5152 and #5180. Fixed in 2.x.
+QUOTES_MOVE = pymupdf.pymupdf_version_tuple < (2,)
 
 QUOTE_AFFECTED = {
     # the issue's recipe: SECRET drawn by ' after TL and Td, moved by 20 pt
@@ -51,7 +65,14 @@ QUOTE_CLEAN = {
 # A one-pixel inline image away from the text: the tokenizer of
 # app._content_tokens refuses inline images, and the rewrite with it.
 INLINE_IMAGE = b"q 10 0 0 10 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q "
-QUOTE_UNSURE = INLINE_IMAGE + QUOTE_AFFECTED["quote_tail"]
+# SECRET is the middle of a string, for #5201, and a quote operator after a
+# Td follows, for #5152.
+QUOTE_SPLIT = HEAD + b"72 700 Td 20 TL (Line1) Tj 0 -40 Td [(A SECRET b)] TJ (Tail) ' ET"
+QUOTE_UNSURE = INLINE_IMAGE + QUOTE_SPLIT
+
+# The /Alt of other text still says SECRET once it is removed (V6).
+REFUSED = (b"/Figure <</Alt (SECRET)>> BDC " + HEAD + b"72 600 Td (Tail) Tj ET EMC "
+           + HEAD + b"72 700 Td (SECRET) Tj ET")
 
 # #5180: text placed only by the CTM moves when an earlier BT is redacted.
 CTM_ONLY = (b"BT /helv 12 Tf 72 700 Td (SECRET) Tj ET "
@@ -295,6 +316,68 @@ def private_data_doc():
         doc.xref_set_key(page.xref, "PieceInfo",
                          "<</App <</Private (SECRET)>>>>")
     return stream_doc(PLAIN, prepare=prepare)
+
+
+class _Raise(logging.Handler):
+    def emit(self, record):
+        raise ValueError(f"pypdf did not read it all: {record.getMessage()}")
+
+
+@contextmanager
+def _whole_or_error():
+    """pypdf gives what it can read of a damaged stream and only logs that
+    there was more; a search in that would miss text and say nothing."""
+    log, handler = logging.getLogger("pypdf"), _Raise(logging.WARNING)
+    log.addHandler(handler)
+    try:
+        yield
+    finally:
+        log.removeHandler(handler)
+
+
+def _may_draw(stream):
+    """A page's content stream has no entry to know it by, so any stream
+    that does not say it is something else counts (``/N``: a colour
+    profile)."""
+    return (stream.get("/Type", "/XObject") in ("/XObject", "/Pattern")
+            and stream.get("/Subtype", "/Form") == "/Form"
+            and "/N" not in stream)
+
+
+def _shown_strings(stream, reader):
+    """The strings the text operators of ``stream`` show, end to end."""
+    shown = []
+    for operands, operator in ContentStream(stream, reader, "bytes").operations:
+        if operator == b"TJ":
+            shown += [item for item in operands[-1] if isinstance(item, bytes)]
+        elif operator in (b"Tj", b"'", b'"'):
+            shown.append(operands[-1])
+    return b"".join(shown)
+
+
+def searchable_bytes(data):
+    """All that the file ``data`` holds where a word can be looked for: its
+    own bytes, every object as pypdf reads it, every stream decoded, and the
+    strings each stream shows, joined in order.
+
+    The last is for a word written in pieces, one string or one operator per
+    letter: it is in the file and on the page, and in no stream in one piece,
+    so a search in the streams alone finds nothing whether it was removed or
+    not. It holds character codes, which are the letters in the one-byte fonts
+    of these documents. pypdf reads it, and not ``app``, whose redaction is
+    what the tests check. A stream that cannot be read raises.
+    """
+    reader = PdfReader(io.BytesIO(data))
+    found = [data]
+    for number in range(1, reader.trailer["/Size"]):
+        obj = reader.get_object(number)
+        found.append(repr(obj).encode())
+        if isinstance(obj, StreamObject):
+            with _whole_or_error():
+                found.append(obj.get_data())
+                if _may_draw(obj):
+                    found.append(_shown_strings(obj, reader))
+    return b"\n".join(found)
 
 
 def gray_render(page):
