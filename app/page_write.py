@@ -52,29 +52,54 @@ def rotation_zero(page):
             page.set_rotation(saved)
 
 
+def _own_rotate(doc, xref):
+    """The page's own ``/Rotate`` as ``(kind, value)``, None if it has none.
+
+    ``xref_get_key`` answers ``null`` both for a key that is absent and for
+    one written as ``null``: only ``xref_get_keys`` tells them apart.
+    """
+    if "Rotate" not in doc.xref_get_keys(xref):
+        return None
+    return doc.xref_get_key(xref, "Rotate")
+
+
+def _delete_key(doc, xref, key):
+    """Take ``key`` out of the dictionary of object ``xref``.
+
+    PyMuPDF has no call for this: ``xref_set_key`` with ``null`` writes the
+    ``null``, and the file keeps it. So it is asked of MuPDF itself, through
+    PyMuPDF's bindings.
+    """
+    doc.this.pdf_specifics().pdf_load_object(xref).pdf_dict_dels(key)
+
+
 @contextlib.contextmanager
 def preserve_rotate_keys(doc, page_indices):
     """Restore each page's raw ``/Rotate`` entry when the block ends.
 
     ``get_text`` and ``set_rotation`` turn an inherited ``/Rotate`` into an
-    explicit one on the page. Restoring the raw value (``null`` where it was
-    absent) gives the inheritance back: the page follows its ``/Pages`` node
-    again. Every page is restored even if one fails; the first failure is
-    raised afterwards.
+    explicit one on the page. Restoring the raw value, or no key at all where
+    there was none, gives the inheritance back: the page follows its
+    ``/Pages`` node again. A ``null`` in place of the absent key would do for
+    MuPDF only: PDFium and pypdf read it as 0 degrees. One that the page
+    came with is a raw value like any other, and stays. Every page is
+    restored even if one fails; the first failure is raised afterwards.
     """
     saved = []
     for index in dict.fromkeys(page_indices):
         xref = doc.page_xref(index)
-        saved.append((xref, doc.xref_get_key(xref, "Rotate")))
+        saved.append((xref, _own_rotate(doc, xref)))
     try:
         yield
     finally:
         first_error = None
-        for xref, (kind, value) in saved:
+        for xref, own in saved:
             try:
-                if doc.xref_get_key(xref, "Rotate") != (kind, value):
-                    doc.xref_set_key(xref, "Rotate",
-                                     "null" if kind == "null" else value)
+                if _own_rotate(doc, xref) != own:
+                    if own is None:
+                        _delete_key(doc, xref, "Rotate")
+                    else:
+                        doc.xref_set_key(xref, "Rotate", own[1])
             except Exception as exc:  # noqa: BLE001 - restore the others, then re-raise
                 if first_error is None:
                     first_error = exc

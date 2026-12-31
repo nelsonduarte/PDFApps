@@ -25,6 +25,7 @@ from _redaction_fixtures import (
     gray_render,
     grow,
     inherited_rotate_doc,
+    own_rotate,
     pixels,
     searchable_bytes,
     stream_doc,
@@ -134,7 +135,7 @@ def test_an_inherited_rotation_stays_inherited():
     page = doc[0]
     box = _visible_rect(page, "SECRET")
     apply_pending_edits(doc, [_redact(0, grow(box, 1))])
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     assert doc.xref_get_key(pages_xref, "Rotate") == ("int", "90")
     assert page.rotation == 90
     assert "SECRET" not in page.get_text()
@@ -154,7 +155,7 @@ def test_the_raw_rotate_comes_back_whatever_an_edit_does(monkeypatch):
 
     monkeypatch.setattr(apply_edits, "redact_areas", rotating_redaction)
     apply_pending_edits(doc, [_redact(0, (10, 10, 20, 20))])
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     assert doc.xref_get_key(pages_xref, "Rotate") == ("int", "90")
     assert page.rotation == 90
 

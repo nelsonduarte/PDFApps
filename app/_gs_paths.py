@@ -17,10 +17,10 @@ The fix derives ``<prefix>/share/ghostscript/<version>/Resource/Init`` and
 the child through ``GS_LIB``. Ghostscript derives its resource, font and
 ICC profile directories from the first search path entry that contains
 ``Resource``; with only these two entries the snap's gs 9.55.0 completed
-the /screen (grayscale), /ebook and /printer runs of ``_compress_pdf``. The
-version comes from ``gs --version`` and is not taken from the newest
-directory on disk: ``gs_init.ps`` aborts when its version does not match
-the binary's.
+a run of ``_compress_pdf`` with each preset (/screen, /ebook and
+/printer). The version comes from ``gs --version`` and is not taken from
+the newest directory on disk: ``gs_init.ps`` aborts when its version does
+not match the binary's.
 
 The tests replace ``os.path.isdir``, ``subprocess.run``,
 ``sys.platform`` and, off Windows, ``subprocess.CREATE_NO_WINDOW`` on

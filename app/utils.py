@@ -433,13 +433,17 @@ class WrongPasswordError(Exception):
     message so callers can surface it directly.
     """
 
-# Compression presets — DPI + JPEG quality + grayscale flag
+# Compression presets — DPI + JPEG quality
 _COMPRESS_LEVELS = {
-    "extreme":     {"dpi": 72,  "quality": 40, "grayscale": True},
-    "recommended": {"dpi": 150, "quality": 65, "grayscale": False},
-    "low":         {"dpi": 300, "quality": 80, "grayscale": False},
+    "extreme":     {"dpi": 72,  "quality": 40},
+    "recommended": {"dpi": 150, "quality": 65},
+    "low":         {"dpi": 300, "quality": 80},
 }
 
+
+# Off: Compress does not use Ghostscript in this version. Change it together
+# with OFFER_GHOSTSCRIPT in installer.py, a script that cannot import this.
+USE_GHOSTSCRIPT = False
 
 _GS_CACHE: tuple[bool, str | None] = (False, None)  # (resolved, path)
 
@@ -479,6 +483,12 @@ def _find_gs():
                     return _GS_CACHE[1]
     _GS_CACHE = (True, None)
     return None
+
+
+def should_suggest_ghostscript() -> bool:
+    """Whether Compress should suggest installing Ghostscript. With
+    USE_GHOSTSCRIPT off, it does not even look for an installed one."""
+    return USE_GHOSTSCRIPT and not _find_gs()
 
 
 def _win_short_path(path: str) -> str:
@@ -552,9 +562,10 @@ def _compress_pdf(src: str, dst: str, level: str = "recommended",
     """
     3-pass compression pipeline (keeps the smallest result):
 
-      Pass A — Ghostscript (if installed)
+      Pass A — Ghostscript, if installed (off in this version: see
+      USE_GHOSTSCRIPT)
         · Full PDF re-render with image downsampling + JPEG recompression
-        · Grayscale conversion on extreme level
+        · Colours converted to RGB on every level
         · Best overall compression — same engine used by iLovePDF / SmallPDF
 
       Pass B — PyMuPDF (keeps every piece of content: text, including an
@@ -567,9 +578,17 @@ def _compress_pdf(src: str, dst: str, level: str = "recommended",
           is one of those without a subset, progress_fn gets the stage
           "passB_fonts_skipped" just before it is written, so the UI can
           tell the user
-        · rewrite_images()  →  DPI downsampling + JPEG re-encode (and gray
-          on extreme), skipped when the PDF has a shading pattern, whose
-          gradient it would lose
+        · shrink_images()  →  DPI downsampling + JPEG re-encode, each new
+          JPEG in the colour space of its pixels
+          (app/pdf_ops/image_rewrite.py). A scan in black and white is not
+          made a JPEG, nor brought below dpi_for_bitonal(), as asked of pass A,
+          so that its text can be read. The images that the glyphs of a
+          Type 3 font draw, such as an emoji in colour, stay as they are.
+          Skipped when the PDF has a shading pattern, whose gradient it
+          would lose. When it says that the document is not good to save
+          (what the page shows would change, an error, an image that came
+          out damaged), the file it came from is opened again and saved
+          with the images as they were
         · save() with garbage=4 + deflate + deflate_fonts + use_objstms,
           and clean=False (see the comment at the save call)
 
@@ -578,7 +597,8 @@ def _compress_pdf(src: str, dst: str, level: str = "recommended",
         · object_stream_mode=generate  →  group small objects for compression
         · Best structural optimization
 
-    Falls back gracefully if Ghostscript or pikepdf are not available.
+    Falls back gracefully if pass A is off, or if Ghostscript or pikepdf
+    are not available.
     Raises ValueError if no pass reduced the file.
 
     Every temporary file of the pipeline, Ghostscript's scratch files
@@ -613,6 +633,21 @@ def _compress_pdf(src: str, dst: str, level: str = "recommended",
                 "compress: temporary directory not removed: %s", work_dir)
 
 
+def _open_unlocked(path: str, password: str | None):
+    """Open *path* with PyMuPDF for pass B of :func:`_compress_pdf`."""
+    import pymupdf
+
+    doc = pymupdf.open(path)
+    if doc.needs_pass and not (password and doc.authenticate(password)):
+        # The encryption gate has already validated the password, so a
+        # failure here means the file changed underneath us — abort loudly
+        # instead of saving a locked doc into an empty output that would be
+        # reported as success.
+        doc.close()
+        raise WrongPasswordError(t("tool.err.wrong_password"))
+    return doc
+
+
 def _compress_pdf_in(work_dir: str, src: str, dst: str, level: str,
                      progress_fn, password: str | None) -> tuple:
     """The passes of :func:`_compress_pdf`, with every temporary in
@@ -622,7 +657,6 @@ def _compress_pdf_in(work_dir: str, src: str, dst: str, level: str,
     cfg     = _COMPRESS_LEVELS.get(level, _COMPRESS_LEVELS["recommended"])
     dpi     = cfg["dpi"]
     quality = cfg["quality"]
-    gray    = cfg["grayscale"]
     before  = os.path.getsize(src)
     temps: list = []
     # Results that went through Ghostscript, which subsets fonts on its own:
@@ -708,11 +742,13 @@ def _compress_pdf_in(work_dir: str, src: str, dst: str, level: str,
             _abort_cancelled()
 
     # ── Pass A : Ghostscript — full re-render ────────────────────────────
+    # Reported with the pass off too: it is the first chance to cancel.
     _prog("passA")
-    gs = _find_gs()
+    gs = _find_gs() if USE_GHOSTSCRIPT else None
     p = None
     # Imported here and not in the try below, for the reason given on the
-    # next import: without this module pass B would vanish in silence.
+    # next import: without these modules pass B, or its images, would
+    # vanish in silence.
     from app._font_subset import (
         CHILD_TIMEOUT_S,
         SUBSET_CANCELLED,
@@ -720,6 +756,7 @@ def _compress_pdf_in(work_dir: str, src: str, dst: str, level: str,
         SUBSET_OK,
         run_subset,
     )
+    from app.pdf_ops.image_rewrite import dpi_for_bitonal, shrink_images
     if gs:
         # Imported outside the try: an ImportError (say, a module left out
         # of a bundle) would be swallowed by its `except Exception` and
@@ -753,22 +790,23 @@ def _compress_pdf_in(work_dir: str, src: str, dst: str, level: str,
                 "-dCompatibilityLevel=1.4",
                 f"-dPDFSETTINGS={presets[level]}",
                 "-dAutoRotatePages=/None",
+                # The colour conversion is asked for, the same on every
+                # level, not left to the preset. It needs no
+                # ProcessColorModel (note 6 in the page above), and
+                # -dOverrideICC would ignore the source's colour profiles.
+                "-sColorConversionStrategy=RGB",
                 "-dNOPAUSE", "-dQUIET", "-dBATCH",
                 "-dDownsampleColorImages=true",
                 "-dDownsampleGrayImages=true",
                 "-dDownsampleMonoImages=true",
                 f"-dColorImageResolution={dpi}",
                 f"-dGrayImageResolution={dpi}",
-                f"-dMonoImageResolution={max(dpi, 150)}",
+                f"-dMonoImageResolution={dpi_for_bitonal(dpi)}",
                 "-dColorImageDownsampleThreshold=1.0",
                 "-dGrayImageDownsampleThreshold=1.0",
                 "-dColorImageDownsampleType=/Bicubic",
                 "-dGrayImageDownsampleType=/Bicubic",
             ]
-            if gray:
-                cmd += ["-sColorConversionStrategy=Gray",
-                        "-dProcessColorModel=/DeviceGray",
-                        "-dOverrideICC"]
             if password:
                 # Let Ghostscript open the encrypted source. Without this
                 # gs exits non-zero and the pass silently produced nothing.
@@ -869,14 +907,7 @@ def _compress_pdf_in(work_dir: str, src: str, dst: str, level: str,
     subset_pdf = os.path.join(work_dir, "subset.pdf")
     try:
         import pymupdf
-        doc = pymupdf.open(src)
-        if doc.needs_pass:
-            # The encryption gate above already validated the password,
-            # so a failure here means the file changed underneath us —
-            # abort loudly instead of saving a locked doc into an
-            # empty output that would be reported as success.
-            if not (password and doc.authenticate(password)):
-                raise WrongPasswordError(t("tool.err.wrong_password"))
+        doc = _open_unlocked(src, password)
 
         # Cancel checkpoint after open/authenticate, before subset_fonts
         # (slow on font-heavy PDFs).
@@ -912,26 +943,18 @@ def _compress_pdf_in(work_dir: str, src: str, dst: str, level: str,
         try:
             # With a shading pattern in the PDF, rewrite_images() leaves a
             # dangling /Shading null in its place, whatever flags it gets,
-            # and the gradient vanishes; the recolor() it runs first for
-            # set_to_gray rebuilds the pattern without its /Matrix, which
-            # moves the gradient (app/_shading_patterns.py). Skip both:
-            # the images keep their size and, at extreme, their colours.
-            # The check stays inside this try so that a detector error
-            # skips them too instead of failing pass B.
-            if not has_shading_pattern(doc):
-                doc.rewrite_images(
-                    dpi_threshold=dpi + 10,
-                    dpi_target=dpi,
-                    quality=quality,
-                    lossy=True,
-                    lossless=True,
-                    bitonal=True,
-                    color=True,
-                    gray=True,
-                    set_to_gray=gray,
-                )
-        except Exception:
-            pass
+            # and the gradient vanishes (app/_shading_patterns.py). Skip
+            # it: the images keep their size. A detector error skips it
+            # too instead of failing pass B.
+            rewrite = not has_shading_pattern(doc)
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "shading patterns: %s", type(exc).__name__)
+            rewrite = False
+        if rewrite and not shrink_images(doc, dpi=dpi, quality=quality):
+            # doc may be half rewritten: back to the file it came from.
+            doc.close()
+            doc = _open_unlocked(src if subset_failed else subset_pdf, password)
         _prog("passB_images", 1, 1)
 
         # 3. Save with the lossless compression flags. clean=False on

@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pymupdf
 import pytest
+from _ghostscript_pass import turn_on_ghostscript
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -146,6 +147,7 @@ def _fake_gs(monkeypatch, tmp_path: Path, body: str) -> None:
             cmd = [PY, "-I", *cmd]
         return real_popen(cmd, *a, **k)
 
+    turn_on_ghostscript(monkeypatch)
     monkeypatch.setattr(utils, "_find_gs", lambda: script)
     monkeypatch.setattr(subprocess, "Popen", popen)
 
@@ -706,6 +708,7 @@ def test_no_private_folder_means_no_pass_runs(tmp_path, monkeypatch,
     monkeypatch.setattr(tempfile, "mkdtemp", refuse)
     monkeypatch.setattr(tempfile, "mkstemp",
                         lambda *a, **k: made.append(a) or refuse())
+    turn_on_ghostscript(monkeypatch)
     monkeypatch.setattr(utils, "_find_gs", lambda: "gs that must not run")
     monkeypatch.setattr(subprocess, "Popen",
                         lambda *a, **k: spawned.append(a) or refuse())
@@ -1998,7 +2001,7 @@ def page(monkeypatch, tmp_path):
 
     monkeypatch.setattr(tool, "_compress_pdf", fake_compress)
     monkeypatch.setattr(tool, "run_task", fake_run_task)
-    monkeypatch.setattr(tool, "_find_gs", lambda: "gs")
+    monkeypatch.setattr(tool, "should_suggest_ghostscript", lambda: False)
     monkeypatch.setattr(QMessageBox, "information",
                         lambda _p, _title, text: h.dialogs.append(text))
     monkeypatch.setattr(h.widget, "_pipeline_success",
@@ -2230,6 +2233,7 @@ def test_real_ghostscript_with_a_failing_child_gives_no_warning(
         tmp_path, monkeypatch, temp_root):
     src = _make_pdf(tmp_path / "in.pdf")
     out = tmp_path / "out.pdf"
+    turn_on_ghostscript(monkeypatch)
     _crash_child(monkeypatch, tmp_path)
     seen, progress = _stages()
     utils._compress_pdf(str(src), str(out), progress_fn=progress)

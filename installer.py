@@ -489,6 +489,10 @@ else:
     GHOSTSCRIPT_URL = None
     GHOSTSCRIPT_SHA256 = None
 
+# Off because the app's Compress tool does not use Ghostscript in this
+# version. Change it together with the app, which this script cannot import.
+OFFER_GHOSTSCRIPT = False
+
 
 def resource(rel: str) -> str:
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -896,6 +900,12 @@ def install_ghostscript_linux(step_fn) -> None:
     subprocess.run(["sudo", pkg_manager[0]] + pkg_manager[1], check=True)
 
 
+def should_offer_ghostscript() -> bool:
+    """Whether to show the option and, if it stays ticked, install it. With
+    the offer off, it does not even look for an installed one."""
+    return OFFER_GHOSTSCRIPT and not ghostscript_installed()
+
+
 # ── UI ────────────────────────────────────────────────────────────────────────
 
 class InstallerApp(tk.Tk):
@@ -1038,13 +1048,13 @@ class InstallerApp(tk.Tk):
             variable=self._gs_var, bg=BG, fg="#0369A1",
             font=("Segoe UI", 10), activebackground=BG, selectcolor="#EFF6FF",
         )
-        if not ghostscript_installed():
+        if should_offer_ghostscript():
             self._gs_chk.pack(anchor="w", pady=(4, 0))
 
         notes = []
         if tesseract_installed():
             notes.append(_t("tess_ok"))
-        if ghostscript_installed():
+        if OFFER_GHOSTSCRIPT and ghostscript_installed():
             notes.append(_t("gs_ok"))
         self._note_var = tk.StringVar(value="  ".join(notes))
         tk.Label(body, textvariable=self._note_var, bg=BG, fg="#10B981",
@@ -1161,7 +1171,7 @@ class InstallerApp(tk.Tk):
                 else:
                     install_tesseract_linux(self._step)
 
-            if not ghostscript_installed() and self._gs_var.get():
+            if should_offer_ghostscript() and self._gs_var.get():
                 if sys.platform == "win32":
                     install_ghostscript_windows(self._step)
                 elif sys.platform == "darwin":

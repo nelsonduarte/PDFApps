@@ -15,6 +15,8 @@ save with ``clean=True``. On PyMuPDF 1.28.2 that destroyed content:
   glyph drawn over another one: ``(f)Tj 0 0 TD (faeces)Tj`` read back as
   "ffaeces" (also on 1.28.0).
 
+The colours of the page stay as well, on every level (T1.5).
+
 Each test builds a compressible source (a noise image, so pass B has a
 real size gain), compresses it with Ghostscript and pikepdf disabled, so
 the output is pass B's own, and compares the content of input and output.
@@ -466,3 +468,69 @@ def test_overprinted_glyph_is_not_duplicated(tmp_path, level):
     out = _compress(src, tmp_path / "out.pdf", level)
 
     assert _words(out)[0] == Counter({"faeces": 1})
+
+
+# ── T1.5: text and images keep their colours ────────────────────────────
+
+_COLOURS = {"red": (200, 30, 30), "green": (20, 150, 60),
+            "blue": (30, 60, 200)}
+_IMAGE_BOXES = {name: pymupdf.Rect(50 + 150 * i, 100, 150 + 150 * i, 200)
+                for i, name in enumerate(_COLOURS)}
+
+
+def _swatch(rgb: tuple, side: int = 500) -> pymupdf.Pixmap:
+    """One colour with a little noise, which the JPEG re-encode shrinks."""
+    samples = bytearray(side * side * 3)
+    for channel, level in enumerate(rgb):
+        noise = bytes(level - 16 + value % 32 for value in range(256))
+        samples[channel::3] = os.urandom(side * side).translate(noise)
+    return pymupdf.Pixmap(pymupdf.csRGB, side, side, bytes(samples), False)
+
+
+def _make_colourful(path: Path) -> Path:
+    """A word and an image in each colour. The images are at 360 dpi, so
+    every level rewrites them."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    for name, rgb in _COLOURS.items():
+        box = _IMAGE_BOXES[name]
+        page.insert_text((box.x0, 80), name, fontsize=30,
+                         color=[value / 255 for value in rgb])
+        page.insert_image(box, pixmap=_swatch(rgb))
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+def _word_colours(path: Path) -> dict:
+    with pymupdf.open(str(path)) as d:
+        return {span["text"]: pymupdf.sRGB_to_rgb(span["color"])
+                for block in d[0].get_text("dict")["blocks"]
+                for line in block.get("lines", ())
+                for span in line["spans"]}
+
+
+def _image_colours(path: Path) -> dict:
+    """The mean colour of each image as drawn, away from its edges."""
+    means = {}
+    with pymupdf.open(str(path)) as d:
+        for name, box in _IMAGE_BOXES.items():
+            pix = d[0].get_pixmap(clip=box + (5, 5, -5, -5), alpha=False)
+            means[name] = tuple(sum(pix.samples[channel::3])
+                                / (pix.width * pix.height)
+                                for channel in range(3))
+    return means
+
+
+@pytest.mark.parametrize("level", (*LEVELS, "low"))
+def test_text_and_images_keep_their_colours(tmp_path, level):
+    src = _make_colourful(tmp_path / "colours.pdf")
+    assert _word_colours(src) == _COLOURS
+
+    out = _compress(src, tmp_path / "saída ç.pdf", level)
+
+    assert _word_colours(out) == _COLOURS
+    # The JPEG re-encode moves a mean by up to 3 (measured, at extreme). A
+    # gray version of these colours is over 90 away in one channel.
+    for name, mean in _image_colours(out).items():
+        assert mean == pytest.approx(_COLOURS[name], abs=5), name

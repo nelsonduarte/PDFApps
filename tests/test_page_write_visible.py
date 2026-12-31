@@ -14,6 +14,7 @@ from _redaction_fixtures import (
     grow,
     inherited_rotate_doc,
     media_offset_doc,
+    own_rotate,
     pixels,
 )
 
@@ -128,9 +129,9 @@ def test_text_leaves_an_inherited_rotate_alone():
     page = doc[0]
     with preserve_rotate_keys(doc, [0]):
         geom = PageGeometry.from_page(page)
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     insert_text_visible(page, geom, (100, 100), "ABC")
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
 
 
 @pytest.mark.parametrize("geometry", UNIT_TWO, ids=geometry_id)

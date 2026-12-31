@@ -8,10 +8,7 @@ app/_shading_patterns.py). The ``/P1 scn`` left in the content then names
 nothing: a gradient fill came out white, an image mask painted with a
 gradient vanished, and a Word 365 ``TwoColorGradient`` shape disappeared
 (mean render difference 5.25 on the real file). At the ``recommended``
-and ``low`` levels the file handed to the user was pass B's. At
-``extreme``, the ``recolor()`` that ``rewrite_images(set_to_gray=True)``
-runs first also rebuilds each shading pattern without its /Matrix, which
-moves the gradient (the ``word_like`` fixture has one).
+and ``low`` levels the file handed to the user was pass B's.
 
 The sources are built by code. Each content stream is stored uncompressed
 and repeats its drawing, so pass B gains from deflate alone and
@@ -39,18 +36,19 @@ from PySide6.QtWidgets import QApplication
 _unused_app = QApplication.instance() or QApplication([])
 
 import pymupdf
+from _ghostscript_pass import turn_on_ghostscript
 
 from app import utils
 
 LEVELS = ("extreme", "recommended", "low")
 
 # Mean absolute difference per sample (0-255) between the renders of
-# source and output (in gray at extreme). Measured with this fix: 0.00 on
-# every affected fixture and level, from pass B alone and from the whole
+# source and output, in colour. Measured with this fix: 0.00 on every
+# affected fixture and level, from pass B alone and from the whole
 # pipeline with Ghostscript at recommended and low. Measured without it:
 # 26.6 (stroke) to 133.5 on these fixtures, and 5.25 on the Word 365
-# file, whose gradient covers only part of one page. Keeping recolor() at
-# extreme gave 15.0 on word_like. 1.0 sits clear of all of them.
+# file, whose gradient covers only part of one page. 1.0 sits clear of
+# all of them.
 MAX_MEAN_DIFF = 1.0
 
 _AXIAL = ("<</ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 300 0]"
@@ -87,9 +85,9 @@ def _stream(doc, data: bytes, dict_src: str = "<<>>") -> int:
     return xref
 
 
-def _page(doc, ops: bytes, resources: str) -> None:
+def _page(doc, ops: bytes, resources: str, repeat: int = _REPEAT) -> None:
     page = doc.new_page(width=300, height=300)
-    contents = _stream(doc, ops * _REPEAT)
+    contents = _stream(doc, (ops * repeat).ljust(len(ops) * _REPEAT))
     doc.xref_set_key(page.xref, "Contents", f"{contents} 0 R")
     doc.xref_set_key(page.xref, "Resources", resources)
 
@@ -153,8 +151,8 @@ def _indirect_pattern_type(doc):
 
 
 def _matrix_fill(doc):
-    """A pattern /Matrix on the page itself, which recolor() drops: the
-    gradient then spans the whole page width instead of x 75 to 225."""
+    """A pattern /Matrix on the page itself. Without it the gradient would
+    span the whole page width instead of x 75 to 225."""
     pat = _shading_pattern(doc, extra=" /Matrix [0.5 0 0 1 75 0]")
     _page(doc, b"/Pattern cs /P1 scn 20 20 260 260 re f\n",
           f"<</Pattern <</P1 {pat} 0 R>>>>")
@@ -188,9 +186,12 @@ def _tiling_image(doc):
 
 
 def _photo(doc):
+    """Drawn once: of an image that is drawn more than once, pass B makes
+    one new image, and rewrite_images() alone one for each time (that is
+    for test_pdf_ops_repeated_images.py)."""
     img = _rgb_image(doc, 600, 600, noise=True)
     _page(doc, b"q 260 0 0 260 20 20 cm /Im1 Do Q\n",
-          f"<</XObject <</Im1 {img} 0 R>>>>")
+          f"<</XObject <</Im1 {img} 0 R>>>>", repeat=1)
 
 
 AFFECTED = {
@@ -223,7 +224,9 @@ def _build(tmp_path: Path, kind: str) -> Path:
 
 def _compress(src: Path, dst: Path, level: str, *, gs: bool = False) -> Path:
     with pytest.MonkeyPatch.context() as mp:
-        if not gs:
+        if gs:
+            turn_on_ghostscript(mp)
+        else:
             mp.setattr(utils, "_find_gs", lambda: None)
         mp.setitem(sys.modules, "pikepdf", None)
         before, after = utils._compress_pdf(str(src), str(dst), level=level)
@@ -246,8 +249,7 @@ def _shadings_in_use(path: Path) -> set:
     /Pattern resources, for ``/Name sh`` in its /Shading resources, and
     Form XObjects and tiling patterns are followed. A shading is recorded
     by its type, its /Coords and the pattern /Matrix (identity when
-    absent), which a gray conversion keeps; a name that resolves to
-    nothing is recorded as missing.
+    absent); a name that resolves to nothing is recorded as missing.
     """
     found: set = set()
     with pymupdf.open(str(path)) as doc:
@@ -301,14 +303,13 @@ def _shadings_in_use(path: Path) -> set:
     return found
 
 
-def _render(path: Path, gray: bool) -> list:
-    cs = pymupdf.csGRAY if gray else pymupdf.csRGB
+def _render(path: Path) -> list:
     with pymupdf.open(str(path)) as doc:
-        return [bytes(p.get_pixmap(alpha=False, colorspace=cs).samples) for p in doc]
+        return [bytes(p.get_pixmap(alpha=False).samples) for p in doc]
 
 
-def _mean_diff(a: Path, b: Path, gray: bool) -> float:
-    ra, rb = _render(a, gray), _render(b, gray)
+def _mean_diff(a: Path, b: Path) -> float:
+    ra, rb = _render(a), _render(b)
     assert [len(x) for x in ra] == [len(x) for x in rb]
     total = sum(sum(abs(x - y) for x, y in zip(pa, pb)) for pa, pb in zip(ra, rb))
     return total / sum(len(x) for x in ra)
@@ -354,9 +355,7 @@ def test_shading_pattern_survives_pass_b(tmp_path, kind, level):
     # Structure: each name the content selects still resolves to a
     # shading of the same type and geometry.
     assert _shadings_in_use(out) == in_use
-    # Pixels: extreme converts to gray on purpose, so compare in gray there.
-    gray = utils._COMPRESS_LEVELS[level]["grayscale"]
-    assert _mean_diff(src, out, gray) < MAX_MEAN_DIFF
+    assert _mean_diff(src, out) < MAX_MEAN_DIFF
 
 
 # ── unaffected: shadings survive and images are still rewritten ─────────
@@ -369,8 +368,10 @@ def test_without_shading_patterns_pass_b_output_is_unchanged(
     """No shading pattern: pass B still calls rewrite_images(), and its
     output holds exactly the objects the pre-fix pass B produced (fonts
     subset, the same rewrite_images() call, the same save()), replayed
-    here from the arguments _compress_pdf actually passed. Only the
-    random /ID may differ."""
+    here from the arguments _compress_pdf actually passed. The new images
+    are in /DeviceRGB, as in the source: PyMuPDF 1.28.2 writes a profile of
+    its own there, and image_rewrite.py names the space. Only the random
+    /ID may differ."""
     src = _build(tmp_path, kind)
     in_use = _shadings_in_use(src)
 
@@ -399,14 +400,16 @@ def test_without_shading_patterns_pass_b_output_is_unchanged(
     replay = tmp_path / "replay.pdf"
     with pymupdf.open(str(src)) as doc:
         doc.subset_fonts()
+        first_new = doc.xref_length()
         real_rewrite(doc, *rewrites[0][0], **rewrites[0][1])
+        for xref in range(first_new, doc.xref_length()):
+            if doc.xref_get_key(xref, "Subtype") == ("name", "/Image"):
+                doc.xref_set_key(xref, "ColorSpace", "/DeviceRGB")
         real_save(doc, str(replay), **saves[0])
     assert _objects_but_id(out) == _objects_but_id(replay)
 
     if kind != "sh_operator":
-        # A set: at extreme, recolor() gives each of the repeated "Do"
-        # its own gray copy of the image, before and after this fix.
-        assert set(_image_filters(out)) == {"/DCTDecode"}
+        assert _image_filters(out) == ["/DCTDecode"]
         assert out.stat().st_size < src.stat().st_size // 2
 
 
@@ -457,9 +460,9 @@ def test_has_shading_pattern_fails_closed_on_indirect_pattern_type(target):
 @pytest.mark.parametrize("kind", ("fill", "photo"))
 def test_detector_error_skips_rewrite(tmp_path, monkeypatch, kind):
     """If has_shading_pattern() raises, pass B must still save its output
-    without calling rewrite_images(): the check sits inside the try that
-    guards the rewrite, so it neither fails pass B nor falls back to the
-    rewrite that loses gradients."""
+    without calling rewrite_images(): the check sits inside a try of its
+    own, so it neither fails pass B nor falls back to the rewrite that
+    loses gradients."""
     src = _build(tmp_path, kind)
 
     def broken_detector(doc):
@@ -488,8 +491,8 @@ def test_detector_error_skips_rewrite(tmp_path, monkeypatch, kind):
 @pytest.mark.xfail(
     strict=True, raises=AssertionError,
     reason="rewrite_images() turns a shading pattern into /Shading null "
-           "(MuPDF pdf-op-color.c, PyMuPDF 1.28.0 to 1.28.2). An XPASS "
-           "means the installed PyMuPDF fixed it, and the skip in "
+           "(MuPDF pdf-op-color.c, PyMuPDF 1.28.0 to 1.28.2 and 2.3). An "
+           "XPASS means the installed PyMuPDF fixed it, and the skip in "
            "_compress_pdf pass B can be reviewed.")
 def test_canary_rewrite_images_still_drops_shading_patterns(tmp_path):
     src = _build(tmp_path, "fill")
@@ -510,10 +513,10 @@ def test_canary_rewrite_images_still_drops_shading_patterns(tmp_path):
 def test_delivered_file_keeps_gradient_with_ghostscript(tmp_path, kind, level):
     """The whole pipeline (pass A and pass B, smallest wins). Ghostscript
     rewrites patterns into its own resources, so only pixels are compared.
-    extreme is left out: Ghostscript's gray conversion differs from
-    MuPDF's by up to 16.8 on the image mask, unrelated to this bug."""
+    extreme is left out: it has not been measured in colour with a real
+    Ghostscript."""
     if utils._find_gs() is None:
         pytest.skip("Ghostscript not installed")
     src = _build(tmp_path, kind)
     out = _compress(src, tmp_path / f"saída {kind}.pdf", level, gs=True)
-    assert _mean_diff(src, out, gray=False) < MAX_MEAN_DIFF
+    assert _mean_diff(src, out) < MAX_MEAN_DIFF

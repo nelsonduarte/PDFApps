@@ -9,7 +9,8 @@ from PySide6.QtWidgets import (
 )
 from app.base import BasePage
 from app.i18n import t
-from app.utils import (section, info_lbl, _compress_pdf, _find_gs,
+from app.utils import (section, info_lbl, _compress_pdf,
+                        should_suggest_ghostscript,
                         show_error, result_label_style,
                         format_size_localized)
 from app.worker import TaskRunner, run_task
@@ -57,6 +58,11 @@ class TabComprimir(BasePage):
         self.cmb_level.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         gl.addRow(t("tool.compress.level_label"), self.cmb_level)
         self._lbl_level_hint = QLabel("")
+        # QFormLayout can place its rows with the heights they have at its
+        # natural width. In a narrower panel the text needs more lines, and
+        # their room stayed blank below it. An expanding label takes it.
+        self._lbl_level_hint.setSizePolicy(QSizePolicy.Policy.Preferred,
+                                           QSizePolicy.Policy.MinimumExpanding)
         self._lbl_level_hint.setWordWrap(True)
         self._lbl_level_hint.setStyleSheet(f"color:{TEXT_SEC}; font-size:10pt;")
         gl.addRow("", self._lbl_level_hint)
@@ -65,7 +71,8 @@ class TabComprimir(BasePage):
             self._lbl_level_hint.setText(parts[1].strip() if len(parts) > 1 else "")
         self.cmb_level.currentIndexChanged.connect(_update_hint)
         _update_hint(self.cmb_level.currentIndex())
-        f.addWidget(grp)
+        # At the top, or the box would grow too, into the page's free space.
+        f.addWidget(grp, 0, Qt.AlignmentFlag.AlignTop)
 
         sec_out = section(t("tool.compress.output"))
         f.addWidget(sec_out)
@@ -224,7 +231,8 @@ class TabComprimir(BasePage):
                 self._pipeline_success(
                     f"{msg}\n{fonts_note}" if fonts_note else msg, out_path)
             else:
-                gs_hint = "" if _find_gs() else "\n\n" + t("tool.compress.gs_hint")
+                gs_hint = ("\n\n" + t("tool.compress.gs_hint")
+                           if should_suggest_ghostscript() else "")
                 fonts_line = f"\n\n{fonts_note}" if fonts_note else ""
                 QMessageBox.information(self, t("msg.done"),
                     t("msg.pdf_saved", path=out_path) + fonts_line + gs_hint)

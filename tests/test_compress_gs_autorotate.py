@@ -34,6 +34,7 @@ from pathlib import Path
 
 import pymupdf
 import pytest
+from _ghostscript_pass import turn_on_ghostscript
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -85,6 +86,7 @@ def test_pass_a_turns_off_auto_rotation_on_every_level(
         calls.append(list(cmd))
         return _FakeProc()
 
+    turn_on_ghostscript(monkeypatch)
     monkeypatch.setattr(utils, "_find_gs", lambda: gs)
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     monkeypatch.setattr(subprocess, "run", _fake_version_run)
@@ -180,6 +182,7 @@ def _compress_with_pass_a_only(src: Path, dst: Path, level: str) -> None:
         raise RuntimeError("pass B disabled by the test")
 
     with pytest.MonkeyPatch.context() as mp:
+        turn_on_ghostscript(mp)
         mp.setattr(pymupdf.Document, "save", no_save)
         mp.setitem(sys.modules, "pikepdf", None)
         before, after = utils._compress_pdf(str(src), str(dst), level=level)
