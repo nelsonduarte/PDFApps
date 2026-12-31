@@ -6,15 +6,20 @@ at the visible edge, removes each with the tight band of its line
 writes the new number upright at the visible position, and checks the
 written file before it replaces anything. ``/UserUnit`` other than 1 is
 refused. A number PyMuPDF 1.28.2 would move instead of removing (#5152)
-is replaced once its quote operator is rewritten (R5a), and refused with
-the tool's own message where the rewrite does not apply.
+is replaced once its quote operator is rewritten (R5a). One whose removal
+the checks refuse is refused with the tool's own message.
 """
 
 import os
 
 import pymupdf
 import pytest
-from _redaction_fixtures import INLINE_IMAGE, inherited_rotate_doc, stream_doc
+from _redaction_fixtures import (
+    INLINE_IMAGE,
+    QUOTES_MOVE,
+    inherited_rotate_doc,
+    stream_doc,
+)
 from PySide6.QtWidgets import QMessageBox
 
 from app import redaction
@@ -272,6 +277,11 @@ PN_QUOTES = {
 PN_TJ_TIGHT = (b"BT /helv 10 Tf 290 41 Td (Draft) Tj ET "
                b"BT /helv 10 Tf 297 30 Td (7) Tj ET "
                b"BT /helv 14 Tf 150 400 Td (Body text) Tj ET")
+# The /Alt of the body still says the number once it is removed: refused
+# by a check of the app (V6), whatever the library does.
+PN_REFUSED = (b"BT /helv 10 Tf 290 41 Td (Draft) Tj ET "
+              b"BT /helv 10 Tf 292 30 Td (107) Tj ET "
+              b"/Figure <</Alt (107)>> BDC " + _BODY + b" EMC")
 
 
 def _no_rewrite(page, view, **kwargs):
@@ -297,21 +307,37 @@ def test_a_number_drawn_by_a_quote_operator_is_replaced(name):
     assert _glyphs_but(doc[0], "1") == kept, "the other lines did not move"
 
 
-@pytest.mark.parametrize("name", sorted(PN_QUOTES))
-def test_without_the_rewrite_the_number_is_refused(name, monkeypatch):
-    # the control: these pages are the ones #5152 hits
-    monkeypatch.setattr(redaction, "normalize_quote_operators", _no_rewrite)
-    doc = stream_doc(PN_QUOTES[name])
+@pytest.mark.parametrize("name", [*sorted(PN_QUOTES), "inline image"])
+def test_without_the_rewrite_a_number_the_library_moves_is_refused(
+        name, monkeypatch):
+    # the control: these pages are the ones #5152 hits, on 1.28.2. The
+    # rewrite is off, or on and leaves the page alone (an inline image).
+    # Where the library moves nothing the number is replaced.
+    if name == "inline image":
+        doc = stream_doc(INLINE_IMAGE + PN_QUOTE)
+    else:
+        doc = stream_doc(PN_QUOTES[name])
+        monkeypatch.setattr(redaction, "normalize_quote_operators", _no_rewrite)
     bands = find_numbers(doc[0], top=False, band_h=band_height(SIZE))
-    with pytest.raises(PageNumberReplaceUnverified) as info:
+    assert len(bands) == 1
+    kept = _glyphs_but(doc[0], "7")
+
+    def replace():
         number_pages(doc, pages=[0], labels=["1"], font_size=SIZE,
                      pos_code="bc", replace=[(0, bands)])
-    assert "V2" in info.value.checks
+
+    if QUOTES_MOVE:
+        with pytest.raises(PageNumberReplaceUnverified) as info:
+            replace()
+        assert "V2" in info.value.checks
+    else:
+        replace()
+        assert "7" not in doc[0].get_text().split()
+        assert _glyphs_but(doc[0], "1") == kept, "the other lines did not move"
 
 
-def test_a_number_the_library_would_move_is_refused():
-    # an inline image on the page: the rewrite leaves it alone
-    doc = stream_doc(INLINE_IMAGE + PN_QUOTE)
+def test_a_number_the_checks_refuse_is_refused_with_the_tools_text():
+    doc = stream_doc(PN_REFUSED)
     bands = find_numbers(doc[0], top=False, band_h=band_height(SIZE))
     assert len(bands) == 1
     with pytest.raises(PageNumberReplaceUnverified) as info:
@@ -494,7 +520,7 @@ def test_the_tab_replaces_on_a_rotated_page_and_checks_the_file(
 def test_the_tab_refuses_and_writes_nothing(tool):
     page, folder, _shown, captured = tool
     src = folder / "entrada ç.pdf"
-    stream_doc(INLINE_IMAGE + PN_QUOTE).save(src)
+    stream_doc(PN_REFUSED).save(src)
     out = folder / "saída ç.pdf"
     out.write_bytes(b"%PDF-1.7 previous\n")
     listing = sorted(p.name for p in folder.iterdir())

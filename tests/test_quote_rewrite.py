@@ -6,6 +6,12 @@ page's content streams and in the Form XObjects it reaches, so PyMuPDF
 in streams that can be put back exactly; after the rewrite the page, and
 every other page drawing a stream rewritten, must show the same, or the
 raw bytes go back with their stream dictionary entries.
+
+With the MuPDF of PyMuPDF 2.x the same pass also cuts the strings shown
+into one per character code (#5201): tests/test_cut_shown_strings.py. The
+tests below run on both versions requirements.txt admits, and each says so
+where the two differ: ``QUOTES_MOVE`` is the version with #5152, ``CUTS``
+the ones with #5201.
 """
 
 import io
@@ -13,11 +19,18 @@ import zlib
 
 import pymupdf
 import pytest
+from _quote_rewrite_helpers import AT as _AT
+from _quote_rewrite_helpers import indirect_stream as _indirect_stream
+from _quote_rewrite_helpers import others as _others
+from _quote_rewrite_helpers import state as _state
+from _quote_rewrite_helpers import target as _target
 from _redaction_fixtures import (
     HEAD,
     INLINE_IMAGE,
     QUOTE_AFFECTED,
     QUOTE_CLEAN,
+    QUOTE_SPLIT,
+    QUOTES_MOVE,
     form_doc,
     set_resource,
     split_stream_doc,
@@ -31,6 +44,7 @@ from app.editor.apply_edits import apply_pending_edits
 from app.editor.text_reinsert import _reinsert_edited_text
 from app.form_xobjects import _form_xrefs
 from app.quote_rewrite import (
+    CUT_FROM_MUPDF,
     KEPT,
     MAX_SHARING_PAGES,
     NONE,
@@ -51,6 +65,7 @@ from app.redaction import (
 )
 
 QUOTE_TAIL = QUOTE_AFFECTED["quote_tail"]
+CUTS = pymupdf.mupdf_version_tuple >= CUT_FROM_MUPDF
 
 
 def _ops(data):
@@ -60,16 +75,6 @@ def _ops(data):
 
 def _text(page):
     return "".join(snapshot_chars(page).chars)
-
-
-def _target(page, word="SECRET"):
-    return tuple(page.search_for(word)[0])
-
-
-def _state(doc, xref):
-    """The raw bytes and the entries a rewrite changes."""
-    return (doc.xref_stream_raw(xref),
-            [doc.xref_get_key(xref, k) for k in ("Filter", "DecodeParms", "DL")])
 
 
 def _no_quote_operator(doc, xrefs):
@@ -370,7 +375,8 @@ def test_a_rewrite_that_changes_only_the_pixels_is_undone(monkeypatch):
 
 
 def test_a_bad_rewrite_leaves_the_redaction_to_the_checks(monkeypatch):
-    page = stream_doc(QUOTE_TAIL)[0]
+    # on 2.x the strings cut in the same pass go back with it
+    page = stream_doc(QUOTE_SPLIT)[0]
     monkeypatch.setattr(quote_rewrite, "rewrite_quote_operators", _bad_rewrite)
     with pytest.raises(RedactionVerificationError):
         redact_areas(page, [_target(page)])
@@ -426,13 +432,6 @@ def test_a_change_on_the_other_page_alone_undoes_the_rewrite():
     assert _state(doc, xref) == state
 
 
-def _indirect_stream(doc, data):
-    xref = doc.get_new_xref()
-    doc.update_object(xref, "<<>>")
-    doc.update_stream(xref, data)
-    return f"{xref} 0 R"
-
-
 @pytest.mark.parametrize("draws", [True, False],
                          ids=["draws it", "only lists it"])
 def test_a_form_another_page_reaches_is_checked_there(draws):
@@ -455,14 +454,17 @@ def test_a_form_another_page_reaches_is_checked_there(draws):
     assert [page_view(doc[i]) for i in (0, 1)] == before
 
 
+# With cut_strings a Form too many pages draw is left out and the page's own
+# streams go on alone, but they are counted again: other pages may draw them.
+@pytest.mark.parametrize("cut_strings", [False, True], ids=["quotes", "cut"])
 @pytest.mark.parametrize("extra, outcome", [(MAX_SHARING_PAGES, KEPT),
                                             (MAX_SHARING_PAGES + 1, SHARED)])
-def test_beyond_the_limit_of_pages_to_check_nothing_is_rewritten(extra,
-                                                                 outcome):
+def test_beyond_the_limit_of_pages_to_check_nothing_is_rewritten(
+        extra, outcome, cut_strings):
     doc = _share_contents(stream_doc(QUOTE_TAIL), pages=extra)
     xref = doc[0].get_contents()[0]
     state = _state(doc, xref)
-    result = normalize_quote_operators(doc[0], page_view)
+    result = normalize_quote_operators(doc[0], page_view, cut_strings=cut_strings)
     assert result.outcome == outcome
     assert len(result.other_pages) == extra
     assert (_state(doc, xref) == state) == (outcome == SHARED)
@@ -520,7 +522,7 @@ def test_the_redact_mode_saves_a_quote_page(name, tmp_path):
 
 def test_without_the_rewrite_the_redact_mode_refuses(monkeypatch):
     _off(monkeypatch)
-    doc = stream_doc(QUOTE_TAIL)
+    doc = stream_doc(QUOTE_SPLIT)
     with pytest.raises(RedactionVerificationError):
         apply_pending_edits(doc, [_redact_edit(doc[0])])
 
@@ -544,12 +546,14 @@ def _span_edit(page, needle, new_text):
 
 @pytest.mark.parametrize("off", [False, True], ids=["rewrite", "no rewrite"])
 def test_the_text_edit_of_a_quote_line(monkeypatch, off):
+    # the edit removes a whole string: without the rewrite only the version
+    # with #5152 misplaces text, and is refused
     if off:
         _off(monkeypatch)
     doc = stream_doc(QUOTE_TAIL)
     page = doc[0]
     edit = _span_edit(page, "SECRET", "Public")
-    if off:
+    if off and QUOTES_MOVE:
         with pytest.raises(RedactionVerificationError):
             _reinsert_edited_text(pymupdf, doc, page, edit)
         return
@@ -559,3 +563,33 @@ def test_the_text_edit_of_a_quote_line(monkeypatch, off):
     assert "SECRET" not in words
     assert {"Public", "Line1", "Tail"} <= set(words)
     assert records[0].removed == ("SECRET",)
+
+
+# ── the library alone, for CUT_FROM_MUPDF ────────────────────────────────
+
+@pytest.mark.parametrize("shown", [
+    b"[(A SECRET b)] TJ",                  # #5201
+    b"80 Tz [(A ) (SECRET) ( b)] TJ",      # the scale of the adjustments
+], ids=["part of a string", "scaled adjustments"])
+def test_mupdf_still_needs_the_strings_cut(shown):
+    """The library alone, without the app. This fails with the first MuPDF
+    that no longer moves the text: the cut can then be dropped, once
+    requirements.txt admits no 2.x that does (the comment of
+    CUT_FROM_MUPDF in app/quote_rewrite.py says what goes)."""
+    page = stream_doc(_AT + shown + b" (Next) Tj ET")[0]
+    before = _others(page)
+    page.add_redact_annot(_target(page), fill=False)
+    page.apply_redactions(images=2, graphics=1, text=0)
+    after = _others(page)
+    assert [c for c, _at in after] == [c for c, _at in before]
+    moved = max(abs(a[0] - b[0])
+                for (_c, a), (_d, b) in zip(after, before, strict=True))
+    version = ".".join(map(str, pymupdf.mupdf_version_tuple))
+    if CUTS:
+        assert moved > 1, (
+            f"MuPDF {version} leaves the text after a removed one in its "
+            "place: it no longer needs cut_shown_strings for this case")
+    else:
+        assert moved < 0.01, (
+            f"MuPDF {version} moves the text after a removed one by "
+            f"{moved:.2f} pt: CUT_FROM_MUPDF must cover it")

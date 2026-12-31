@@ -87,7 +87,7 @@ from app.form_xobjects import (
 )
 from app.page_geometry import PageGeometry, PdfSafetyError, annot_rect_to_visible
 from app.page_write import preserve_rotate_keys, rotation_zero
-from app.quote_rewrite import normalize_quote_operators
+from app.quote_rewrite import CUT_FROM_MUPDF, normalize_quote_operators
 
 __all__ = [
     "MAY_GO",
@@ -621,8 +621,9 @@ def redact_areas(page, tp_rects, *, fill=None, images=2, graphics=1,
     ``normalize`` first rewrites the ``'`` and ``"`` operators the page
     draws, so PyMuPDF 1.28.2's #5152 does not move text instead of
     removing it (:func:`app.quote_rewrite.normalize_quote_operators`,
-    kept only if the page shows exactly the same); every caller leaves it
-    on, the tests turn it off to see the checks refuse #5152 alone.
+    kept only if the page shows exactly the same), and on the MuPDF versions
+    that need it cuts the strings shown, for the same reason (#5201); every
+    caller leaves it on, the tests turn it off to see the checks alone.
 
     Raises :class:`app.page_geometry.UnsupportedPageGeometry` before touching
     the page, and :class:`RedactionVerificationError` after it: the document
@@ -663,7 +664,8 @@ def _redact_areas(page, tp_rects, *, fill, images, graphics, strict,
         before_render = snapshot_render(page)
         if normalize:
             normalize_quote_operators(
-                page, page_view, before=page_view(page, before, before_render))
+                page, page_view, before=page_view(page, before, before_render),
+                cut_strings=pymupdf.mupdf_version_tuple >= CUT_FROM_MUPDF)
         for r in rects_tp:
             page.add_redact_annot(pymupdf.Rect(r), fill=False, cross_out=False)
         with rotation_zero(page):

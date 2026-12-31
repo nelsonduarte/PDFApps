@@ -28,6 +28,7 @@ import io
 from pathlib import Path
 
 import pytest
+from _spec_parsing import keyword_literal, spec_call
 from PIL import Image, ImageChops
 
 REPO = Path(__file__).resolve().parent.parent
@@ -39,26 +40,13 @@ _MAGENTA_HINT = (
 )
 
 
-def _splash_call(source: str) -> ast.Call:
-    calls = [
-        node for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "Splash"
-    ]
-    assert len(calls) == 1, f"expected one Splash(...) call in installer.spec, found {len(calls)}"
-    return calls[0]
-
-
 def _spec_splash_settings(source: str) -> tuple[str, tuple[int, int]]:
-    call = _splash_call(source)
+    call = spec_call(source, "Splash")
     assert call.args, "Splash(...) in installer.spec has no image argument"
     image = ast.literal_eval(call.args[0])
-    sizes = [kw.value for kw in call.keywords if kw.arg == "max_img_size"]
     # Without the keyword PyInstaller falls back to (760, 480); this test
     # is about the size the spec asks for, so it insists on an explicit one.
-    assert sizes, "Splash(...) in installer.spec has no max_img_size"
-    width, height = ast.literal_eval(sizes[0])
+    width, height = keyword_literal(call, "max_img_size")
     return image, (int(width), int(height))
 
 

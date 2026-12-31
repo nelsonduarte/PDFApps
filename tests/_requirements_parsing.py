@@ -72,6 +72,20 @@ TARGET_ENVIRONMENTS = {
 }
 
 
+# Every Python a source install could plausibly use, on every desktop
+# platform, plus the build targets. A marker split is judged on all of
+# them, not only on the targets, so a gap or overlap cannot hide in a
+# version no build happens to use today.
+# The micro releases: either side of soupsieve's 3.11.5 boundary, and
+# what core22 (3.10.12) and Ubuntu 24.04 (3.12.3) ship.
+SWEEP_ENVIRONMENTS = [
+    target_environment(python, platform)
+    for python in [f"3.{minor}" for minor in range(8, 21)]
+    + ["3.10.12", "3.11.4", "3.11.5", "3.12.3"]
+    for platform in ("win32", "darwin", "linux")
+] + list(TARGET_ENVIRONMENTS.values())
+
+
 def parse_line(line: str) -> Requirement | None:
     s = INLINE_COMMENT.sub("", line).strip()
     return Requirement(s) if s else None
@@ -101,6 +115,29 @@ def parse_requirement_lines(text: str) -> dict[str, list[Requirement]]:
 def applicable(reqs: list[Requirement], environment: dict[str, str]) -> list[Requirement]:
     """The lines of ``reqs`` that pip installs in ``environment``."""
     return [r for r in reqs if r.marker is None or r.marker.evaluate(environment)]
+
+
+def line_per_environment(
+    text: str, name: str
+) -> tuple[list[tuple[dict[str, str], Requirement]], list[str]]:
+    """The one line for ``name`` in each of SWEEP_ENVIRONMENTS, and problems.
+
+    An environment where no line applies, or more than one does, gives a
+    problem instead of a line. A missing name gives one in every
+    environment.
+    """
+    reqs = parse_requirement_lines(text).get(name, [])
+    lines, problems = [], []
+    for env in SWEEP_ENVIRONMENTS:
+        kept = applicable(reqs, env)
+        if len(kept) == 1:
+            lines.append((env, kept[0]))
+        else:
+            problems.append(
+                f"{name}: {len(kept)} lines apply on Python "
+                f"{env['python_full_version']} on {env['sys_platform']}"
+            )
+    return lines, list(dict.fromkeys(problems))
 
 
 def parse_requirements_text(

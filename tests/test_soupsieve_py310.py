@@ -24,12 +24,13 @@ runtime.txt, Pipfile or pip-compile header in this repository, its pip
 updater takes Python constraints from the python_version markers of
 requirements.txt (python_full_version markers do not count) and runs the
 lowest Python it ships that meets them all. The markers of pillow's two
-lines contradict each other, so none does and it runs the newest it ships
-(3.15.2 on 2026-11-13); without pillow's 3.10 line it would run 3.11.18,
-still above 3.11.5. It drops every line whose marker is false there, so
-it only sees the 3.11.5 line and proposes raising that one. Those PRs
-go red in one assertion, tests/test_requirements_floors_script.py,
-which pins the exact floor; update it in the same PR.
+lines contradict each other, as do pymupdf's, so none does and it runs
+the newest it ships (3.15.2 on 2026-11-13); without those two 3.10 lines
+it would run 3.11.18, still above 3.11.5. It drops every line whose
+marker is false there, so it only sees the 3.11.5 line and proposes
+raising that one. Those PRs go red in one assertion,
+tests/test_requirements_floors_script.py, which pins the exact floor;
+update it in the same PR.
 Before the split, with a single line, it did propose what breaks the
 snap: #249 asked for ``>=4.0.1`` and was closed by hand. Its security
 updates open no PR for a ``>=`` line. What remains is a hand edit, or a

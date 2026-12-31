@@ -1,7 +1,7 @@
 """app.redaction.redact_areas and verify_saved on whole pages: the box lands
 on the target in the 16 geometries, #5152 is rewritten away (or refused
-where the rewrite does not apply), #5180 is refused, the raw /Rotate
-survives, and the saved file is checked again."""
+where the rewrite does not apply and the library moves text), so is
+#5180, the raw /Rotate survives, and the saved file is checked again."""
 
 import os
 import random
@@ -12,9 +12,13 @@ from _redaction_fixtures import (
     CTM_ONLY,
     GEOMETRIES,
     HEAD,
+    INLINE_IMAGE,
     QUOTE_AFFECTED,
     QUOTE_CLEAN,
+    QUOTE_SPLIT,
     QUOTE_UNSURE,
+    QUOTES_MOVE,
+    REFUSED,
     changed_outside,
     count_dark,
     form_doc,
@@ -28,6 +32,7 @@ from _redaction_fixtures import (
     pixels,
     private_data_doc,
     raw_rotate_doc,
+    searchable_bytes,
     split_stream_doc,
     stream_doc,
 )
@@ -117,12 +122,27 @@ def test_random_rectangles_over_text_pass_and_take_what_they_cover(geometry):
 # ── #5152 and #5180 ──────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("name", sorted(QUOTE_AFFECTED))
-def test_quote_operators_that_move_text_are_refused(name):
+def test_quote_operators_are_refused_only_where_they_move_text(name):
     # the checks alone, without the rewrite of app.quote_rewrite
-    page = stream_doc(QUOTE_AFFECTED[name])[0]
-    with pytest.raises(RedactionVerificationError) as info:
-        redact_areas(page, [_target(page)], normalize=False)
-    assert {"V2", "V3"} & set(info.value.checks)
+    checks = _redact_checks(stream_doc(QUOTE_AFFECTED[name])[0], normalize=False)
+    if QUOTES_MOVE:
+        assert {"V2", "V3"} & set(checks)
+    else:
+        assert checks == ()
+
+
+def _redact_checks(page, **kwargs):
+    """Redact SECRET: the checks that refused it, or () if it passed, and
+    then every other glyph is where it was."""
+    before = _glyphs(page)
+    try:
+        record = redact_areas(page, [_target(page)], **kwargs)
+    except RedactionVerificationError as exc:
+        assert exc.checks
+        return exc.checks
+    assert record.removed == ("SECRET",)
+    assert _glyphs(page) == before
+    return ()
 
 
 def _glyphs(page):
@@ -142,8 +162,8 @@ def test_quote_operators_are_rewritten_and_the_redaction_passes(name):
     record = redact_areas(page, [_target(page)])
     assert record.removed == ("SECRET",)
     assert _glyphs(page) == before, "every other glyph where it was"
-    data = b"".join(page.parent.xref_stream(x) for x in page.get_contents())
-    assert b"SECRET" not in data
+    data = page.parent.tobytes(garbage=4, deflate=True)
+    assert b"SECRET" not in searchable_bytes(data)
 
 
 def test_a_page_the_rewrite_is_unsure_of_is_still_refused():
@@ -162,25 +182,31 @@ def test_quote_operators_that_redact_cleanly_pass(name):
     assert record.removed == ("SECRET",)
 
 
-def test_text_placed_only_by_the_ctm_is_refused():
-    page = stream_doc(CTM_ONLY)[0]
-    with pytest.raises(RedactionVerificationError) as info:
-        redact_areas(page, [_target(page)])
-    assert "V3" in info.value.checks
+def test_text_placed_only_by_the_ctm_is_refused_only_where_it_moves():
+    checks = _redact_checks(stream_doc(CTM_ONLY)[0])
+    if QUOTES_MOVE:
+        assert "V3" in checks
+    else:
+        assert checks == ()
 
 
 def test_quote_with_its_operands_in_the_previous_stream_is_checked_too():
-    page = split_stream_doc(HEAD + b"72 700 Td 20 TL (Line1) Tj 0 -40 Td (SECRET)",
-                            b"' ET")[0]
+    # the rewrite leaves it alone, and either library moves something in it
+    first, quote, second = QUOTE_SPLIT.partition(b" ' ")
+    page = split_stream_doc(first, quote + second)[0]
     with pytest.raises(RedactionVerificationError):
         redact_areas(page, [_target(page)])
 
 
 def test_inline_image_before_a_quote_is_checked_too():
-    page = stream_doc(b"q 10 0 0 10 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q "
-                      + QUOTE_AFFECTED["quote_last"])[0]
-    with pytest.raises(RedactionVerificationError):
-        redact_areas(page, [_target(page)])
+    # the rewrite leaves it alone; SECRET is a whole string, which only
+    # #5152 moves
+    page = stream_doc(INLINE_IMAGE + QUOTE_AFFECTED["quote_last"])[0]
+    checks = _redact_checks(page)
+    if QUOTES_MOVE:
+        assert checks
+    else:
+        assert checks == ()
 
 
 def test_text_inside_a_form_is_removed():
@@ -221,7 +247,8 @@ def test_thumbnail_and_private_data_are_dropped():
     redact_areas(page, [_target(page)])
     assert doc.xref_get_key(page.xref, "Thumb")[0] == "null"
     assert doc.xref_get_key(page.xref, "PieceInfo")[0] == "null"
-    assert b"SECRET" not in doc.tobytes(garbage=4, deflate=False)
+    data = doc.tobytes(garbage=4, deflate=False)
+    assert b"SECRET" not in searchable_bytes(data)
 
 
 # ── /Rotate and the refusals ─────────────────────────────────────────────
@@ -239,7 +266,7 @@ def test_inherited_rotate_is_kept():
 
 
 def test_inherited_rotate_is_kept_when_the_check_fails():
-    doc, _pages = inherited_rotate_doc("90", content=QUOTE_UNSURE)
+    doc, _pages = inherited_rotate_doc("90", content=REFUSED)
     page = doc[0]
     with preserve_rotate_keys(doc, [0]):
         target = _target(page)

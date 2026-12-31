@@ -18,7 +18,7 @@ import pymupdf
 import pytest
 from _redaction_fixtures import (
     GEOMETRIES,
-    QUOTE_UNSURE,
+    REFUSED,
     geometry_doc,
     geometry_id,
     raw_rotate_doc,
@@ -285,7 +285,7 @@ def test_the_removal_is_strict_with_no_box_and_text_only(monkeypatch):
 
 def test_a_removal_that_cannot_be_proven_raises_and_paints_nothing():
     """The white box that used to cover a failed removal is gone."""
-    doc = stream_doc(QUOTE_UNSURE)
+    doc = stream_doc(REFUSED)
     page = doc[0]
     edit = _edit_from_span(_span_with(page, "SECRET"), "Public")
     with pytest.raises(RedactionVerificationError):

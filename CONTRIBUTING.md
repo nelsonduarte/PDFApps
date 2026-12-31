@@ -1374,6 +1374,8 @@ The main app spec (`pdfapps.spec`) must explicitly include:
 | `pdfapps.svg` | Sidebar brand logo |
 | `app/translations.json` | i18n strings |
 
+The spec also leaves out what PyMuPDF 2.x brings and the app does not use: three packages (`numpy`, `onnxruntime` and `networkx`, through `excludes`) and the data files of PyMuPDF's `pymupdf/layout` folder, the models of its page layout analysis. Any of them that got in would only make the executable larger. `tests/test_frozen_excludes.py` fails if `app/` or `pdfapps.py` starts to use one.
+
 ### Version Bumping
 
 Before any release, the version changes in 13 files. The script in the "Bump version everywhere" step of `.github/workflows/release.yml` changes them all. Run the script on a branch and open a pull request; the workflow itself commits, tags and pushes without one. After the merge, a `vX.Y.Z` tag on `main` starts the build below.

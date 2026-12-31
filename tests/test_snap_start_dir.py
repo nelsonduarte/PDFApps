@@ -122,12 +122,21 @@ from app.widgets import DropFileEdit
 status = lambda *a, **k: None
 parent = QWidget()
 
+# Kept until the script ends: when the loop dropped them, the garbage
+# collector crashed this child on Windows while a later page was being
+# built (access violation, PySide6 6.11.3).
+pages = []
+
+def new_page(cls):
+    pages.append(cls(status))
+    return pages[-1]
+
 def run(label, fn):
     current[0] = label
     fn()
 
 for cls in (TabExtrair, TabJuntar, TabMarcaDagua, TabEncriptar, TabOCR):
-    page = cls(status)
+    page = new_page(cls)
     run("save:" + cls.__name__, page.drop_out._browse)
     drop_in = getattr(page, "drop_in", None)
     if drop_in is not None:
@@ -136,7 +145,7 @@ for cls in (TabExtrair, TabJuntar, TabMarcaDagua, TabEncriptar, TabOCR):
         run("prompt_save_as", lambda: page._prompt_save_as("x.pdf"))
         run("prompt_save_dir", page._prompt_save_dir)
 
-run("save:" + TabDividir.__name__, TabDividir(status)._pick_output)
+run("save:" + TabDividir.__name__, new_page(TabDividir)._pick_output)
 run("pick_pdfs", lambda: pick_pdfs(parent))
 run("signature", lambda: _SignatureDialog._pick_image(parent))
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pymupdf
 import pytest
-from _redaction_fixtures import QUOTE_AFFECTED, QUOTE_UNSURE, geometry_doc, stream_doc
+from _redaction_fixtures import QUOTE_AFFECTED, REFUSED, geometry_doc, stream_doc
 from pypdf import PdfReader
 from PySide6.QtWidgets import QMessageBox
 
@@ -98,7 +98,7 @@ def _open(tab, src, out):
 @pytest.mark.parametrize("target", ["new", "existing", "own input"])
 def test_a_refused_redaction_saves_nothing(editor, target, caplog):
     tab, folder, shown = editor
-    src = _save(stream_doc(QUOTE_UNSURE),
+    src = _save(stream_doc(REFUSED),
                 folder / "original ç.pdf")
     original = src.read_bytes()
     out = {"new": folder / "saída ç.pdf", "existing": folder / "saída ç.pdf",
@@ -153,7 +153,7 @@ def test_after_a_refusal_an_encrypted_document_comes_back_open(
     """The canvas reopens the document with the password it had: a locked
     document would leave the editor with pages it cannot draw."""
     tab, folder, shown = editor
-    src = _save(stream_doc(QUOTE_UNSURE),
+    src = _save(stream_doc(REFUSED),
                 folder / "original ç.pdf",
                 encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw=_PASSWORD,
                 owner_pw=_PASSWORD)
@@ -194,7 +194,7 @@ def test_cancelling_the_encryption_question_leaves_everything(
 def test_after_a_refusal_the_original_can_be_replaced(editor):
     """On Windows a document left open would hold the file."""
     tab, folder, shown = editor
-    src = _save(stream_doc(QUOTE_UNSURE),
+    src = _save(stream_doc(REFUSED),
                 folder / "original ç.pdf")
     _open(tab, src, src)
     tab._add(_redact(_visible_rect(src, "SECRET")))
@@ -209,7 +209,7 @@ def test_after_a_refusal_the_original_can_be_replaced(editor):
 
 def test_the_user_can_drop_the_refused_edit_and_save_the_rest(editor):
     tab, folder, shown = editor
-    src = _save(stream_doc(QUOTE_UNSURE),
+    src = _save(stream_doc(REFUSED),
                 folder / "original ç.pdf")
     out = folder / "saída ç.pdf"
     _open(tab, src, out)
