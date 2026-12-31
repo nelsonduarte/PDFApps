@@ -626,18 +626,18 @@ _compress_pdf(
 | Pass | Engine | What it Does |
 |------|--------|-------------|
 | **A** | Ghostscript (if installed) | Full page re-render with image downsampling |
-| **B** | PyMuPDF | Metadata scrub, font subsetting (in a child process, skipped if the child fails), image rewrite |
+| **B** | PyMuPDF | Font subsetting (in a child process, skipped if the child fails), image rewrite |
 | **C** | pikepdf (if installed) | Structural optimization, object stream compression |
 
 **Compression levels:**
 
-| Level | DPI | Quality | Grayscale |
-|-------|-----|---------|-----------|
-| `"extreme"` | 72 | 40% | Yes |
-| `"recommended"` | 150 | 65% | No |
-| `"low"` | 300 | 80% | No |
+| Level | DPI | DPI, black and white scans | JPEG quality |
+|-------|-----|----------------------------|--------------|
+| `"extreme"` | 72 | 200 | 40% |
+| `"recommended"` | 150 | 200 | 65% |
+| `"low"` | 300 | 300 | 80% |
 
-**Raises:** `CancelledError` if cancelled, `ValueError` if no compression gain, `RuntimeError` if no engines available.
+**Raises:** `CancelledError` if cancelled, `ValueError` if no compression gain, `RuntimeError` if no pass gave a valid file.
 
 #### Ghostscript Detection
 
@@ -1475,7 +1475,6 @@ _compress_pdf(src, dst, level, progress_fn)
   │         DPI and quality depend on level
   │
   ├── Pass B: PyMuPDF
-  │     ├── Scrub metadata
   │     ├── Subset fonts in a child process (app/_font_subset.py);
   │     │   if it crashes, hangs or writes junk: carry on without it
   │     ├── Rewrite images with reduced quality

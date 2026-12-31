@@ -38,6 +38,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _ghostscript_pass import turn_on_ghostscript
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -482,6 +483,7 @@ def _run_compress(monkeypatch, tmp_path, gs, version=b"9.55.0\n", run=None):
             output_dir=os.path.dirname(os.path.realpath(out)))))
         return _FakeProc()
 
+    turn_on_ghostscript(monkeypatch)
     monkeypatch.setattr(utils, "_find_gs", lambda: gs)
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     monkeypatch.setattr(subprocess, "run", run or _Runs(version))
@@ -632,6 +634,7 @@ def test_compress_does_not_swallow_a_missing_env_helper(monkeypatch, tmp_path):
     temp_root.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(temp_root))
     popen_calls = []
+    turn_on_ghostscript(monkeypatch)
     monkeypatch.setattr(utils, "_find_gs",
                         lambda: _make_gs_tree(tmp_path / "gs", versions=()))
     monkeypatch.setattr(subprocess, "Popen",

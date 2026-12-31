@@ -41,6 +41,7 @@ from pathlib import Path
 
 import pymupdf
 import pytest
+from _ghostscript_pass import turn_on_ghostscript
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -151,6 +152,7 @@ def test_gs_pass_finishes_when_gs_floods_stdout_and_stderr(
     fake = _write_fake_gs(tmp_path)
     src = _write_source(tmp_path)
     dst = tmp_path / "out é.pdf"
+    turn_on_ghostscript(monkeypatch)
     monkeypatch.setattr(utils, "_find_gs", lambda: fake)
     _route_fake_gs(monkeypatch, fake)
 

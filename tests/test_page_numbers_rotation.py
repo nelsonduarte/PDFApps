@@ -17,7 +17,10 @@ import pytest
 from _redaction_fixtures import (
     INLINE_IMAGE,
     QUOTES_MOVE,
+    first_page_as_read,
+    inherit_rotate,
     inherited_rotate_doc,
+    own_rotate,
     stream_doc,
 )
 from PySide6.QtWidgets import QMessageBox
@@ -215,10 +218,29 @@ def test_an_inherited_rotation_stays_inherited():
     doc, pages_xref = inherited_rotate_doc("90")
     page = doc[0]
     number_pages(doc, pages=[0], labels=["1"], font_size=SIZE, pos_code="bc")
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     assert doc.xref_get_key(pages_xref, "Rotate") == ("int", "90")
     _text, _box, direction = _only(_visible_spans(page), "1")
     assert direction == pytest.approx((1.0, 0.0), abs=1e-3)
+
+
+@pytest.mark.parametrize("rotation", [90, 180, 270])
+def test_a_replaced_number_leaves_an_inherited_rotation_in_the_file(
+        rotation, tmp_path, qapp):
+    doc, _pages = inherit_rotate(numbered_doc(rotation), str(rotation))
+    data = doc.tobytes()
+    before = first_page_as_read(data)
+    assert before[:2] == (False, rotation)
+    # as the tool: the look for old numbers has a document of its own
+    with pymupdf.open("pdf", data) as looked:
+        bands = find_numbers(looked[0], top=False, band_h=band_height(SIZE))
+    assert len(bands) == 1
+    records = number_pages(doc, pages=[0], labels=["1"], font_size=SIZE,
+                           pos_code="bc", replace=[(0, bands)])
+    path = tmp_path / "numerado ç.pdf"
+    doc.save(path, garbage=4, deflate=True)
+    verify_numbers(path, records)
+    assert first_page_as_read(path.read_bytes()) == before
 
 
 def test_the_raw_rotate_comes_back_whatever_a_step_does(monkeypatch):
@@ -235,7 +257,7 @@ def test_the_raw_rotate_comes_back_whatever_a_step_does(monkeypatch):
     monkeypatch.setattr(core, "redact_areas", rotating_removal)
     number_pages(doc, pages=[0], labels=["1"], font_size=SIZE, pos_code="bc",
                  replace=[(0, [(10, 10, 20, 20)])])
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     assert doc.xref_get_key(pages_xref, "Rotate") == ("int", "90")
     assert page.rotation == 90
 

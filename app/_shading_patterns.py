@@ -17,13 +17,14 @@ export (a ``TwoColorGradient`` shape) and reproduced on fixtures built
 by code; the ``sh`` operator and tiling patterns are not affected, and
 no flag of ``rewrite_images()`` avoids it.
 
-``Document.recolor()``, which ``rewrite_images(set_to_gray=True)`` runs
-first, takes the other branch of the same functions: it writes a new
-pattern holding only /PatternType and /Shading, so a pattern /Matrix is
-lost and the gradient is moved or stretched.
+Compress does not ask for ``set_to_gray``: ``Document.recolor()``, which
+``rewrite_images(set_to_gray=True)`` runs first, takes the other branch of
+the same functions. It writes a new pattern holding only /PatternType and
+/Shading, so a pattern /Matrix is lost and the gradient is moved or
+stretched.
 
-Both reproduced with PyMuPDF 1.28.0 and 1.28.2; the code is unchanged in
-MuPDF 1.28.5 and on master (2026-10-17).
+Both reproduced with PyMuPDF 1.28.0 and 1.28.2, and the first with 2.3 too;
+the code is unchanged in MuPDF 1.28.5 and on master (2026-10-17).
 """
 
 from __future__ import annotations

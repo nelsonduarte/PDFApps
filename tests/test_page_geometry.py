@@ -5,6 +5,8 @@ must hold every dark pixel of the word it came from, in all 16 geometries
 (rotation x shifted CropBox x /UserUnit), on a page that is not square.
 """
 
+from types import SimpleNamespace
+
 import pymupdf
 import pytest
 from _redaction_fixtures import (
@@ -16,6 +18,7 @@ from _redaction_fixtures import (
     grow,
     indirect_value_doc,
     inherited_rotate_doc,
+    own_rotate,
     pixels,
     raw_rotate_doc,
 )
@@ -365,7 +368,7 @@ def test_preserve_rotate_keys_gives_the_inheritance_back():
         with rotation_zero(page):
             pass
         assert doc.xref_get_key(page.xref, "Rotate") == ("int", "90")
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     assert page.rotation == 90
     # the page follows its /Pages node again (A15)
     doc.xref_set_key(pages, "Rotate", "180")
@@ -377,7 +380,7 @@ def test_preserve_rotate_keys_survives_a_save():
     with preserve_rotate_keys(doc, [0, 0]):
         doc[0].get_text()
     saved = pymupdf.open("pdf", doc.tobytes(garbage=4))
-    assert saved.xref_get_key(saved[0].xref, "Rotate")[0] == "null"
+    assert not own_rotate(saved)
     assert saved[0].rotation == 90
     pages = int(saved.xref_get_key(saved[0].xref, "Parent")[1].split()[0])
     saved.xref_set_key(pages, "Rotate", "270")
@@ -389,29 +392,42 @@ def test_preserve_rotate_keys_restores_after_an_exception():
     with pytest.raises(RuntimeError), preserve_rotate_keys(doc, [0]):
         doc[0].set_rotation(180)
         _boom()
-    assert doc.xref_get_key(doc[0].xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     assert doc[0].rotation == 90
 
 
-def test_preserve_rotate_keys_keeps_an_explicit_value():
-    doc = geometry_doc(270, False, 1)
+# A null too, if the page came with it: the raw value is not ours to judge.
+@pytest.mark.parametrize("value", ["270", "-90", "450", "90.5", "/Ninety",
+                                   "null", "a reference"])
+def test_preserve_rotate_keys_keeps_the_value_of_the_page(value):
+    doc = (indirect_value_doc("Rotate", "90") if value == "a reference"
+           else raw_rotate_doc(value))
+    written = doc.xref_object(doc.page_xref(0))
+    assert own_rotate(doc)
     with preserve_rotate_keys(doc, [0]):
-        doc[0].set_rotation(0)
-    assert doc.xref_get_key(doc[0].xref, "Rotate") == ("int", "270")
+        doc[0].set_rotation(180)
+        assert doc.xref_object(doc.page_xref(0)) != written
+    assert doc.xref_object(doc.page_xref(0)) == written
 
 
 class _Doc:
-    """Two pages; writing the first fails."""
+    """Two pages, the second with its own /Rotate 90; the first cannot be
+    changed. ``keys`` has the pages with a key only, and ``writes`` what
+    each was asked to become, None for no key."""
 
-    def __init__(self):
-        self.keys = {10: ("null", "null"), 11: ("int", "90")}
+    def __init__(self, first):
+        self.keys = {11: ("int", "90")} | ({10: first} if first else {})
         self.writes = []
+        self.this = self
 
     def page_xref(self, index):
         return 10 + index
 
+    def xref_get_keys(self, xref):
+        return ["Type", "Rotate"] if xref in self.keys else ["Type"]
+
     def xref_get_key(self, xref, key):
-        return self.keys[xref]
+        return self.keys.get(xref, ("null", "null"))
 
     def xref_set_key(self, xref, key, value):
         self.writes.append((xref, value))
@@ -419,11 +435,40 @@ class _Doc:
             raise OSError("first page")
         self.keys[xref] = ("int", value)
 
+    # MuPDF's own document, where a key is deleted
+    def pdf_specifics(self):
+        return self
 
-def test_preserve_rotate_keys_restores_every_page_then_raises_the_first_error():
-    doc = _Doc()
+    def pdf_load_object(self, xref):
+        return SimpleNamespace(
+            pdf_dict_dels=lambda key: self.xref_set_key(xref, key, None))
+
+
+@pytest.mark.parametrize("first, back", [(None, None), (("int", "270"), "270")],
+                         ids=["inherited", "own"])
+def test_preserve_rotate_keys_restores_every_page_then_raises_the_first_error(
+        first, back):
+    doc = _Doc(first)
     restoring = preserve_rotate_keys(doc, [0, 1])
     with pytest.raises(OSError, match="first page"), restoring:
         doc.keys = {10: ("int", "0"), 11: ("int", "0")}
-    assert doc.writes == [(10, "null"), (11, "90")]
+    assert doc.writes == [(10, back), (11, "90")]
     assert doc.keys[11] == ("int", "90")
+
+
+class _NoPageChanges(_Doc):
+    """As ``_Doc``, but neither page can be changed."""
+
+    def xref_set_key(self, xref, key, value):
+        self.writes.append((xref, value))
+        raise OSError(f"page of object {xref}")
+
+
+@pytest.mark.parametrize("first", [None, ("int", "270")],
+                         ids=["inherited", "own"])
+def test_when_two_pages_fail_the_first_error_is_raised(first):
+    doc = _NoPageChanges(first)
+    restoring = preserve_rotate_keys(doc, [0, 1])
+    with pytest.raises(OSError, match="page of object 10"), restoring:
+        doc.keys = {10: ("int", "0"), 11: ("int", "0")}
+    assert [xref for xref, _value in doc.writes] == [10, 11]

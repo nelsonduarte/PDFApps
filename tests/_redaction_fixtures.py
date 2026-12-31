@@ -155,6 +155,50 @@ def media_offset_doc(rotation, words=(("SECRET", (150, 300)),)):
     return doc
 
 
+def own_rotate(doc, index=0):
+    """Whether the page's own dictionary has ``/Rotate``, a written ``null``
+    included: ``xref_get_key`` cannot tell that one from an absent key."""
+    return "Rotate" in doc.xref_get_keys(doc.page_xref(index))
+
+
+def inherit_rotate(doc, value):
+    """``doc`` with ``value`` as the ``/Rotate`` of its ``/Pages`` node and
+    no such key on its first page, not even a ``null``; reopened from bytes
+    so nothing is cached. Returns ``(doc, pages_xref)``."""
+    xref = doc.page_xref(0)
+    entry = "/Rotate " + doc.xref_get_key(xref, "Rotate")[1]
+    source = doc.xref_object(xref, compressed=True)
+    assert source.count(entry) == 1
+    doc.update_object(xref, source.replace(entry, ""))
+    pages = int(doc.xref_get_key(xref, "Parent")[1].split()[0])
+    doc.xref_set_key(pages, "Rotate", value)
+    doc = pymupdf.open("pdf", doc.tobytes())
+    assert not own_rotate(doc)
+    return doc, pages
+
+
+def first_page_as_read(data):
+    """The first page of ``data`` for two readers that take a ``null`` on
+    the page for 0 degrees: whether its own dictionary has ``/Rotate`` and
+    its rotation (pypdf), and its size as shown (PDFium)."""
+    from pypdf import PdfReader
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtPdf import QPdfDocument
+    reader = PdfReader(io.BytesIO(data))
+    # before .pages, which copies onto each page what it inherits
+    page = reader.trailer["/Root"]["/Pages"]["/Kids"][0].get_object()
+    own = "/Rotate" in page
+    buffer = QBuffer()
+    buffer.setData(data)
+    buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+    pdfium = QPdfDocument()
+    pdfium.load(buffer)
+    assert pdfium.status() == QPdfDocument.Status.Ready, pdfium.error()
+    size = pdfium.pagePointSize(0)
+    pdfium.close()
+    return own, reader.pages[0].rotation, (size.width(), size.height())
+
+
 def inherited_rotate_doc(value, *, words=(("SECRET", (100, 100)),
                                           ("Other", (300, 400))),
                          content=None):
@@ -168,11 +212,7 @@ def inherited_rotate_doc(value, *, words=(("SECRET", (100, 100)),
             page.insert_text(point, text, fontsize=12)
     else:
         doc = stream_doc(content, width=600, height=800)
-        page = doc[0]
-    doc.xref_set_key(page.xref, "Rotate", "null")
-    pages = int(doc.xref_get_key(page.xref, "Parent")[1].split()[0])
-    doc.xref_set_key(pages, "Rotate", value)
-    return pymupdf.open("pdf", doc.tobytes()), pages
+    return inherit_rotate(doc, value)
 
 
 def raw_rotate_doc(value):

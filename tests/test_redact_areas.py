@@ -29,6 +29,7 @@ from _redaction_fixtures import (
     image_doc,
     inherited_rotate_doc,
     ocg_doc,
+    own_rotate,
     pixels,
     private_data_doc,
     raw_rotate_doc,
@@ -258,9 +259,9 @@ def test_inherited_rotate_is_kept():
     page = doc[0]
     with preserve_rotate_keys(doc, [0]):
         target = _target(page)  # search_for makes /Rotate explicit
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     redact_areas(page, [target], fill=(0, 0, 0))
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     doc.xref_set_key(pages, "Rotate", "180")
     assert doc[0].rotation == 180
 
@@ -272,7 +273,7 @@ def test_inherited_rotate_is_kept_when_the_check_fails():
         target = _target(page)
     with pytest.raises(RedactionVerificationError):
         redact_areas(page, [target])
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
     assert page.rotation == 90
 
 
@@ -297,7 +298,7 @@ def test_an_exception_midway_leaves_the_rotation_and_the_key():
     assert str(info.value.__cause__) == "apply failed"
     assert "apply failed" not in str(info.value)
     assert page.rotation == 270
-    assert doc.xref_get_key(page.xref, "Rotate")[0] == "null"
+    assert not own_rotate(doc)
 
 
 def test_geometry_refused_before_the_page_is_touched():
